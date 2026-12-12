@@ -582,14 +582,28 @@ export const redeemBank = createServerFn({ method: "POST" })
       ledger.bankRates.filter((r) => r.depositId === dep.id),
       todayYmd(),
     );
-    await sql`
-      update bank_deposits set
-        status = 'REDEEMED',
-        redeemed_at = ${todayYmd()},
-        redeemed_principal = ${view.currentPrincipal},
-        redeemed_interest = ${view.accumulatedInterest}
-      where id = ${data.id}
-    `;
+    await sql.transaction(async (tx) => {
+      const redeemed = await tx<{ id: string }>`
+        update bank_deposits set
+          status = 'REDEEMED',
+          redeemed_at = ${todayYmd()},
+          redeemed_principal = ${view.currentPrincipal},
+          redeemed_interest = ${view.accumulatedInterest}
+        where id = ${data.id} and status = 'ACTIVE' and deleted_at is null
+        returning id
+      `;
+      if (redeemed.length === 0) {
+        throw new Error("Sổ đã được tất toán hoặc không còn hoạt động.");
+      }
+      await tx`
+        insert into capital_movements (
+          id, kind, amount, movement_date, notes, bucket
+        ) values (
+          ${crypto.randomUUID()}, 'WITHDRAW', ${dep.principal}, ${todayYmd()},
+          ${`Tất toán sổ ${dep.bankName}`}, 'BANK'
+        )
+      `;
+    });
     const next = await loadLedgerSnapshot();
     return { ledger: next, state: replayPortfolio(next) };
   });
