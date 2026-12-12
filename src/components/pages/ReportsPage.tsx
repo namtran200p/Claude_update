@@ -2,13 +2,14 @@ import { Kpi } from "@/components/Kpi";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { formatViDate } from "@/engine/dates";
-import { formatPct, formatQty, signedClass } from "@/engine/money";
+import { formatViDate, todayYmd } from "@/engine/dates";
+import { formatThousandsInput, formatPct, formatQty, parseVndAmount, signedClass } from "@/engine/money";
 import {
   CAPITAL_BUCKETS,
   type CapitalBucket,
@@ -27,12 +28,12 @@ import {
 } from "@/lib/report-history";
 import { usePortfolio } from "@/lib/use-portfolio";
 import { usePortfolioMutation } from "@/lib/use-portfolio";
-import { deleteCapital, deleteBank } from "@/lib/api/portfolio";
+import { deleteCapital, deleteBank, updateBankRedemption } from "@/lib/api/portfolio";
 import { deleteCorporateAction } from "@/lib/api/corporate-actions";
 import { useUiStore } from "@/lib/ui-store";
 import { askEditPin } from "@/lib/edit-pin";
 import { ChevronDown, Pencil, Trash2, TrendingUp, TrendingDown } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 function RealizedProfitCard({
   holding,
@@ -98,8 +99,25 @@ export function ReportsPage() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [redemptionEditId, setRedemptionEditId] = useState<string | null>(null);
+  const [redemptionDate, setRedemptionDate] = useState("");
+  const [originalPrincipal, setOriginalPrincipal] = useState("");
+  const [redeemedPrincipal, setRedeemedPrincipal] = useState("");
+  const [redeemedInterest, setRedeemedInterest] = useState("");
+  const updateRedemptionMut = usePortfolioMutation(
+    (d: Parameters<typeof updateBankRedemption>[0]) => updateBankRedemption(d),
+    "Đã cập nhật lệnh tất toán",
+  );
 
   const allRows = useMemo(() => (data ? buildReportRows(data.ledger, data.state.asOf) : []), [data]);
+  const redemptionDeposit = data?.ledger.banks.find((bank) => bank.id === redemptionEditId);
+  useEffect(() => {
+    if (!redemptionDeposit?.redeemedAt) return;
+    setRedemptionDate(redemptionDeposit.redeemedAt);
+    setOriginalPrincipal(formatThousandsInput(String(Math.round(redemptionDeposit.principal))));
+    setRedeemedPrincipal(formatThousandsInput(String(Math.round(redemptionDeposit.redeemedPrincipal ?? 0))));
+    setRedeemedInterest(formatThousandsInput(String(Math.round(redemptionDeposit.redeemedInterest ?? 0))));
+  }, [redemptionDeposit]);
   const reportSymbols = useMemo(
     () => [...new Set(
       allRows
@@ -140,8 +158,86 @@ export function ReportsPage() {
   const ssiRealized = realizedHoldings.filter((h) => h.accountId === "ssi");
   const cryptoRealized = realizedHoldings.filter((h) => h.assetType === "CRYPTO");
 
+  function openBankRedemptionEdit(depositId: string | undefined) {
+    if (!depositId || !data?.ledger.banks.some((bank) => bank.id === depositId)) return;
+    setRedemptionEditId(depositId);
+  }
+
+  async function submitBankRedemptionEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!redemptionDeposit || !redemptionDate) return;
+    const original = parseVndAmount(originalPrincipal);
+    const principal = parseVndAmount(redeemedPrincipal);
+    const interest = parseVndAmount(redeemedInterest);
+    if (original <= 0 || principal < 0 || interest < 0) return;
+    const pin = await askEditPin();
+    if (!pin) return;
+    updateRedemptionMut.mutate(
+      {
+        data: {
+          id: redemptionDeposit.id,
+          pin,
+          redeemedAt: redemptionDate,
+          originalPrincipal: original,
+          redeemedPrincipal: principal,
+          redeemedInterest: interest,
+        },
+      },
+      { onSuccess: () => setRedemptionEditId(null) },
+    );
+  }
+
   return (
     <div className="space-y-5">
+      <Dialog
+        open={Boolean(redemptionEditId)}
+        onOpenChange={(open) => !open && setRedemptionEditId(null)}
+      >
+        <DialogContent title="Sửa lệnh tất toán sổ">
+          <form className="space-y-3" onSubmit={submitBankRedemptionEdit}>
+            <p className="text-sm text-muted-foreground">
+              Gốc trừ Original được đồng bộ với vốn gốc; gốc nhận về có thể đã gồm lãi tái tục.
+            </p>
+            <div className="space-y-1">
+              <Label>Ngày tất toán</Label>
+              <Input
+                type="date"
+                value={redemptionDate}
+                max={todayYmd()}
+                onChange={(e) => setRedemptionDate(e.target.value)}
+                required
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>Gốc trừ khỏi Original (VND)</Label>
+              <Input
+                value={originalPrincipal}
+                onChange={(e) => setOriginalPrincipal(formatThousandsInput(e.target.value))}
+                required
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>Gốc nhận về (VND)</Label>
+              <Input
+                value={redeemedPrincipal}
+                onChange={(e) => setRedeemedPrincipal(formatThousandsInput(e.target.value))}
+                required
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>Lãi nhận về (VND)</Label>
+              <Input
+                value={redeemedInterest}
+                onChange={(e) => setRedeemedInterest(formatThousandsInput(e.target.value))}
+                required
+              />
+            </div>
+            <Button className="w-full" type="submit" disabled={updateRedemptionMut.isPending}>
+              {updateRedemptionMut.isPending ? "Đang lưu..." : "Lưu thay đổi"}
+            </Button>
+          </form>
+        </DialogContent>
+      </Dialog>
       <SmartDeleteTransactionDialog
         transaction={deleteTarget?.transaction ?? null}
         symbol={deleteTarget?.symbol ?? ""}
@@ -374,7 +470,15 @@ export function ReportsPage() {
                           onClick={() => {
                             if (r.kind === "DEPOSIT" || r.kind === "WITHDRAW") {
                               const c = data.ledger.capital.find((item) => item.id === r.id);
-                              if (c) openCapitalEdit(c);
+                              if (c?.sourceType === "BANK_REDEMPTION") {
+                                openBankRedemptionEdit(c.sourceId ?? undefined);
+                              } else if (c) {
+                                openCapitalEdit(c);
+                              }
+                              return;
+                            }
+                            if (r.kind === "BANK_REDEEM") {
+                              openBankRedemptionEdit(r.bankDepositId);
                               return;
                             }
                             if (r.kind === "BANK_OPEN") {
@@ -409,7 +513,10 @@ export function ReportsPage() {
                         >
                           <Pencil className="h-4 w-4" />
                         </button>
-                        <button
+                        {r.kind !== "BANK_REDEEM" && !(
+                          (r.kind === "DEPOSIT" || r.kind === "WITHDRAW") &&
+                          data.ledger.capital.find((item) => item.id === r.id)?.sourceType === "BANK_REDEMPTION"
+                        ) && <button
                           type="button"
                           className="grid h-9 w-9 place-items-center rounded-md text-destructive hover:bg-destructive/10"
                           aria-label="Xóa dòng lịch sử"
@@ -432,7 +539,7 @@ export function ReportsPage() {
                           }}
                         >
                           <Trash2 className="h-4 w-4" />
-                        </button>
+                        </button>}
                       </div>
                     )}
                   </td>

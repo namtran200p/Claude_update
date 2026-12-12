@@ -1,7 +1,7 @@
 import { interestForPeriod, periodRate } from "@/engine/bank";
 import { addTermMonths, todayYmd } from "@/engine/dates";
 import { replayPortfolio } from "@/engine/replay";
-import type { CapitalBucket, CorporateAction, LedgerSnapshot } from "@/engine/types";
+import type { CapitalBucket, CapitalMovement, CorporateAction, LedgerSnapshot } from "@/engine/types";
 
 export type ReportKind =
   | "DEPOSIT"
@@ -33,6 +33,9 @@ export type ReportRow = {
   notes: string | null;
   assetType: "STOCK" | "ETF" | "DCDS" | "CRYPTO" | "BANK" | "ORIGINAL";
   corporateAction?: CorporateAction;
+  bankDepositId?: string;
+  sourceType?: CapitalMovement["sourceType"];
+  sourceId?: string | null;
 };
 
 export const REPORT_BUCKETS: { value: "ALL" | CapitalBucket; label: string }[] = [
@@ -157,6 +160,7 @@ function bankRows(ledger: LedgerSnapshot, asOf: string): ReportRow[] {
         amount: (d.redeemedPrincipal ?? 0) + (d.redeemedInterest ?? 0),
         notes: d.notes,
         assetType: "BANK",
+        bankDepositId: d.id,
       });
     }
   }
@@ -194,6 +198,8 @@ export function buildReportRows(ledger: LedgerSnapshot, asOf = todayYmd()): Repo
       amount: c.kind === "WITHDRAW" ? -c.amount : c.amount,
       notes: c.notes,
       assetType: "ORIGINAL",
+      sourceType: c.sourceType,
+      sourceId: c.sourceId,
     });
   }
 

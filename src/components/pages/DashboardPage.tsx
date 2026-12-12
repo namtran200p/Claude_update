@@ -180,7 +180,7 @@ export function DashboardPage() {
                       ? formatUsd(c.amount / (c.fxRate ?? usd))
                       : displayMoney(c.amount, currency, usd)}
                   </span>
-                  <div className="flex shrink-0 gap-0.5">
+                  {c.sourceType !== "BANK_REDEMPTION" && <div className="flex shrink-0 gap-0.5">
                     <Button
                       size="icon"
                       variant="outline"
@@ -216,7 +216,7 @@ export function DashboardPage() {
                     >
                       <Trash2 />
                     </Button>
-                  </div>
+                  </div>}
                 </li>
               ))}
           </ul>

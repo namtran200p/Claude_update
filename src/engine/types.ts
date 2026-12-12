@@ -47,7 +47,7 @@ export interface CapitalMovement {
   notes: string | null;
   deletedAt: string | null;
   createdAt: string;
-  sourceType: "TRANSACTION" | "BANK" | null;
+  sourceType: "TRANSACTION" | "BANK" | "BANK_REDEMPTION" | null;
   sourceId: string | null;
 }
 

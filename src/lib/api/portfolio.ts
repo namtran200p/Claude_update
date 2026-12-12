@@ -133,6 +133,13 @@ export const deleteCapital = createServerFn({ method: "POST" })
     await (
       await import("@/lib/auth/edit-pin.server")
     ).requireEditPin(sql, data.pin);
+    const linkedRedemption = await sql`
+      select id from capital_movements
+      where id = ${data.id} and source_type = 'BANK_REDEMPTION' and deleted_at is null
+    `;
+    if (linkedRedemption.length > 0) {
+      throw new Error("Hãy xóa hoặc sửa lệnh tất toán từ lịch sử sổ tiết kiệm.");
+    }
     await sql`update capital_movements set deleted_at = now() where id = ${data.id}`;
     const ledger = await loadLedgerSnapshot();
     return { ledger, state: replayPortfolio(ledger) };
@@ -160,6 +167,13 @@ export const updateCapital = createServerFn({ method: "POST" })
     await (
       await import("@/lib/auth/edit-pin.server")
     ).requireEditPin(sql, data.pin);
+    const linkedRedemption = await sql`
+      select id from capital_movements
+      where id = ${data.id} and source_type = 'BANK_REDEMPTION' and deleted_at is null
+    `;
+    if (linkedRedemption.length > 0) {
+      throw new Error("Hãy sửa lệnh tất toán từ lịch sử sổ tiết kiệm.");
+    }
     const notes = data.notes?.trim() ? data.notes.trim() : null;
     await sql`
       update capital_movements set
@@ -597,15 +611,113 @@ export const redeemBank = createServerFn({ method: "POST" })
       }
       await tx`
         insert into capital_movements (
-          id, kind, amount, movement_date, notes, bucket
+          id, kind, amount, movement_date, notes, bucket, source_type, source_id
         ) values (
           ${crypto.randomUUID()}, 'WITHDRAW', ${dep.principal}, ${todayYmd()},
-          ${`Tất toán sổ ${dep.bankName}`}, 'BANK'
+          ${`Tất toán sổ ${dep.bankName}`}, 'BANK', 'BANK_REDEMPTION', ${dep.id}
         )
       `;
     });
     const next = await loadLedgerSnapshot();
     return { ledger: next, state: replayPortfolio(next) };
+  });
+
+const bankRedemptionSchema = z.object({
+  id: z.string(),
+  pin: z.string(),
+  redeemedAt: notFutureDate("Ngày tất toán"),
+  originalPrincipal: z.number().positive(),
+  redeemedPrincipal: z.number().nonnegative(),
+  redeemedInterest: z.number().nonnegative(),
+});
+
+export const updateBankRedemption = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(bankRedemptionSchema)
+  .handler(async ({ data }) => {
+    const sql = await getSql();
+    await (
+      await import("@/lib/auth/edit-pin.server")
+    ).requireEditPin(sql, data.pin);
+    await sql.transaction(async (tx) => {
+      const deposits = await tx<{
+        bank_name: string;
+        principal: number | string;
+        start_date: string;
+        redeemed_at: string | null;
+        status: string;
+      }>`
+        select bank_name, principal, start_date, redeemed_at, status
+        from bank_deposits
+        where id = ${data.id} and deleted_at is null
+        for update
+      `;
+      const deposit = deposits[0];
+      if (!deposit || deposit.status !== "REDEEMED" || !deposit.redeemed_at) {
+        throw new Error("Không tìm thấy lệnh tất toán cần sửa.");
+      }
+      if (data.redeemedAt < String(deposit.start_date).slice(0, 10)) {
+        throw new Error("Ngày tất toán không thể trước ngày mở sổ.");
+      }
+
+      const linked = await tx<{ id: string }>`
+        select id from capital_movements
+        where source_type = 'BANK_REDEMPTION' and source_id = ${data.id}
+          and kind = 'WITHDRAW' and bucket = 'BANK' and deleted_at is null
+        for update
+      `;
+      let capitalId = linked[0]?.id;
+      if (linked.length > 1) {
+        throw new Error("Có nhiều lệnh Original liên kết với sổ này; không thể sửa tự động.");
+      }
+
+      if (!capitalId) {
+        const legacy = await tx<{ id: string }>`
+          select id from capital_movements
+          where source_type is null and kind = 'WITHDRAW' and bucket = 'BANK'
+            and amount = ${deposit.principal}
+            and movement_date = ${String(deposit.redeemed_at).slice(0, 10)}
+            and notes = ${`Tất toán sổ ${deposit.bank_name}`}
+            and deleted_at is null
+          for update
+        `;
+        if (legacy.length > 1) {
+          throw new Error("Không xác định được lệnh Original của sổ này do có nhiều dòng trùng khớp.");
+        }
+        capitalId = legacy[0]?.id;
+      }
+
+      await tx`
+        update bank_deposits set
+          redeemed_at = ${data.redeemedAt},
+          redeemed_principal = ${data.redeemedPrincipal},
+          redeemed_interest = ${data.redeemedInterest}
+        where id = ${data.id} and status = 'REDEEMED' and deleted_at is null
+      `;
+
+      if (capitalId) {
+        await tx`
+          update capital_movements set
+            amount = ${data.originalPrincipal},
+            movement_date = ${data.redeemedAt},
+            bucket = 'BANK',
+            source_type = 'BANK_REDEMPTION',
+            source_id = ${data.id}
+          where id = ${capitalId} and deleted_at is null
+        `;
+      } else {
+        await tx`
+          insert into capital_movements (
+            id, kind, amount, movement_date, notes, bucket, source_type, source_id
+          ) values (
+            ${crypto.randomUUID()}, 'WITHDRAW', ${data.originalPrincipal}, ${data.redeemedAt},
+            ${`Tất toán sổ ${deposit.bank_name}`}, 'BANK', 'BANK_REDEMPTION', ${data.id}
+          )
+        `;
+      }
+    });
+    const ledger = await loadLedgerSnapshot();
+    return { ledger, state: replayPortfolio(ledger) };
   });
 
 export const deleteBank = createServerFn({ method: "POST" })
