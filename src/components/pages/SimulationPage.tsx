@@ -1,6 +1,7 @@
-import { Card } from "@/components/ui/card";
+import { Card, CollapsibleCard } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { useEffect, useMemo, useState } from "react";
+import { AllocationCard } from "@/components/pages/AllocationCard";
 
 const STORAGE_KEY = "stock_dca_calc_v1";
 
@@ -261,7 +262,10 @@ export function SimulationPage() {
       ? `${ticker} · Đang lãi ${formatNumber(result.currentPnlPercent)}%`
       : `${ticker} · Đang lỗ ${formatNumber(Math.abs(result.currentPnlPercent))}%`;
 
-  function updateField(key: "ticker" | "currentValue" | "oldAverage" | "marketPrice", value: string) {
+  function updateField(
+    key: "ticker" | "currentValue" | "oldAverage" | "marketPrice",
+    value: string,
+  ) {
     setState((previous) => ({ ...previous, [key]: value }));
   }
 
@@ -278,192 +282,215 @@ export function SimulationPage() {
       <div>
         <h1 className="text-4xl font-semibold">Giả lập</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Công cụ tính trung bình giá &amp; lợi nhuận mục tiêu · tự động lưu trên trình duyệt
+          Công cụ tính trung bình giá &amp; lợi nhuận mục tiêu · tự động lưu
+          trên trình duyệt
         </p>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Card>
-          <p className="text-xs text-muted-foreground">Lãi / Lỗ tại giá chốt · {ticker}</p>
-          <p
-            className={cn(
-              "mt-2 text-2xl font-semibold tabular-nums",
-              result.pnl >= 0 ? "text-profit" : "text-loss",
-            )}
-          >
-            {pnlSign}
-            {formatNumber(result.pnl)} tr
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {pnlSign}
-            {formatNumber(result.pnlPercent)}% trên tổng vốn {formatNumber(result.totalCost)} tr
-          </p>
-        </Card>
-        <Card>
-          <p className="text-xs text-muted-foreground">Giá vốn mới (hòa vốn)</p>
-          <p className="mt-2 text-2xl font-semibold tabular-nums">
-            {formatNumber(result.newAverage)}
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {averageDifference >= 0 ? "Giảm" : "Tăng"}{" "}
-            {formatNumber(Math.abs(averageDifference))} giá so với {formatNumber(oldAverage)}
-          </p>
-        </Card>
-        <Card>
-          <p className="text-xs text-muted-foreground">Tổng giá trị tại giá chốt</p>
-          <p className="mt-2 text-2xl font-semibold tabular-nums">
-            {formatNumber(result.totalValue)} tr
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Tổng ~{Math.round(result.totalShares).toLocaleString("vi-VN")} cổ phiếu
-          </p>
-        </Card>
-      </div>
-
-      <Card className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm text-muted-foreground">
-            Cơ cấu tổng giá trị danh mục tại giá mục tiêu
-          </p>
-          <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold">
-            {currentStatus}
-          </span>
-        </div>
-        <div
-          className="flex h-8 overflow-hidden rounded-lg bg-muted"
-          role="img"
-          aria-label="Tỷ trọng vốn cũ, vốn nạp thêm và lợi nhuận"
-        >
-          <div
-            className="flex items-center justify-center overflow-hidden bg-slate-500 text-xs font-semibold text-white transition-[width] duration-150"
-            style={{ width: `${result.oldSharePercent}%` }}
-          >
-            {result.oldSharePercent >= 14
-              ? `Vốn cũ ${Math.round(result.oldSharePercent)}%`
-              : ""}
+      <CollapsibleCard
+        title="Giả lập trung bình giá"
+        description="Tính trung bình giá, P&L mục tiêu và cơ cấu danh mục."
+        defaultOpen
+      >
+        <div className="space-y-5">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Card>
+              <p className="text-xs text-muted-foreground">
+                Lãi / Lỗ tại giá chốt · {ticker}
+              </p>
+              <p
+                className={cn(
+                  "mt-2 text-2xl font-semibold tabular-nums",
+                  result.pnl >= 0 ? "text-profit" : "text-loss",
+                )}
+              >
+                {pnlSign}
+                {formatNumber(result.pnl)} tr
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {pnlSign}
+                {formatNumber(result.pnlPercent)}% trên tổng vốn{" "}
+                {formatNumber(result.totalCost)} tr
+              </p>
+            </Card>
+            <Card>
+              <p className="text-xs text-muted-foreground">
+                Giá vốn mới (hòa vốn)
+              </p>
+              <p className="mt-2 text-2xl font-semibold tabular-nums">
+                {formatNumber(result.newAverage)}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {averageDifference >= 0 ? "Giảm" : "Tăng"}{" "}
+                {formatNumber(Math.abs(averageDifference))} giá so với{" "}
+                {formatNumber(oldAverage)}
+              </p>
+            </Card>
+            <Card>
+              <p className="text-xs text-muted-foreground">
+                Tổng giá trị tại giá chốt
+              </p>
+              <p className="mt-2 text-2xl font-semibold tabular-nums">
+                {formatNumber(result.totalValue)} tr
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Tổng ~{Math.round(result.totalShares).toLocaleString("vi-VN")}{" "}
+                cổ phiếu
+              </p>
+            </Card>
           </div>
-          <div
-            className="flex items-center justify-center overflow-hidden bg-primary text-xs font-semibold text-primary-foreground transition-[width] duration-150"
-            style={{ width: `${result.newSharePercent}%` }}
-          >
-            {result.newSharePercent >= 12
-              ? `Nạp ${Math.round(result.newSharePercent)}%`
-              : ""}
-          </div>
-          <div
-            className={cn(
-              "flex items-center justify-center overflow-hidden text-xs font-semibold text-white transition-[width] duration-150",
-              result.pnl >= 0 ? "bg-profit" : "bg-loss",
-            )}
-            style={{ width: `${result.profitSharePercent}%` }}
-          >
-            {result.profitSharePercent >= 12
-              ? `Lãi ${Math.round(result.profitSharePercent)}%`
-              : ""}
-          </div>
-        </div>
-        <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground">
-          <span>
-            <i className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full bg-slate-500" />
-            Vốn cũ ({formatNumber(result.oldCost)} tr)
-          </span>
-          <span>
-            <i className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full bg-primary" />
-            Vốn nạp thêm ({formatNumber(state.addedMillions)} tr)
-          </span>
-          <span>
-            <i
-              className={cn(
-                "mr-1.5 inline-block h-2.5 w-2.5 rounded-full",
-                result.pnl >= 0 ? "bg-profit" : "bg-loss",
-              )}
-            />
-            Lợi nhuận ròng
-          </span>
-        </div>
-      </Card>
 
-      <Card className="space-y-5">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Field
-            id="simulation-ticker"
-            label="Tên mã CP"
-            value={state.ticker}
-            onChange={(value) => updateField("ticker", value)}
-            min={0}
-            max={0}
-            step={1}
-            type="text"
-            maxLength={10}
-          />
-          <Field
-            id="simulation-current-value"
-            label="Giá trị hiện có (triệu)"
-            value={state.currentValue}
-            onChange={(value) => updateField("currentValue", value)}
-            min={0.1}
-            max={100000}
-            step={0.5}
-          />
-          <Field
-            id="simulation-old-average"
-            label="Giá vốn (nghìn đồng)"
-            value={state.oldAverage}
-            onChange={(value) => updateField("oldAverage", value)}
-            min={0.1}
-            max={5000}
-            step={0.05}
-          />
-          <Field
-            id="simulation-market-price"
-            label="Giá TT hiện tại (nghìn đồng)"
-            value={state.marketPrice}
-            onChange={updateMarketPrice}
-            min={0.1}
-            max={5000}
-            step={0.05}
-          />
-        </div>
+          <Card className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm text-muted-foreground">
+                Cơ cấu tổng giá trị danh mục tại giá mục tiêu
+              </p>
+              <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold">
+                {currentStatus}
+              </span>
+            </div>
+            <div
+              className="flex h-8 overflow-hidden rounded-lg bg-muted"
+              role="img"
+              aria-label="Tỷ trọng vốn cũ, vốn nạp thêm và lợi nhuận"
+            >
+              <div
+                className="flex items-center justify-center overflow-hidden bg-slate-500 text-xs font-semibold text-white transition-[width] duration-150"
+                style={{ width: `${result.oldSharePercent}%` }}
+              >
+                {result.oldSharePercent >= 14
+                  ? `Vốn cũ ${Math.round(result.oldSharePercent)}%`
+                  : ""}
+              </div>
+              <div
+                className="flex items-center justify-center overflow-hidden bg-primary text-xs font-semibold text-primary-foreground transition-[width] duration-150"
+                style={{ width: `${result.newSharePercent}%` }}
+              >
+                {result.newSharePercent >= 12
+                  ? `Nạp ${Math.round(result.newSharePercent)}%`
+                  : ""}
+              </div>
+              <div
+                className={cn(
+                  "flex items-center justify-center overflow-hidden text-xs font-semibold text-white transition-[width] duration-150",
+                  result.pnl >= 0 ? "bg-profit" : "bg-loss",
+                )}
+                style={{ width: `${result.profitSharePercent}%` }}
+              >
+                {result.profitSharePercent >= 12
+                  ? `Lãi ${Math.round(result.profitSharePercent)}%`
+                  : ""}
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground">
+              <span>
+                <i className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full bg-slate-500" />
+                Vốn cũ ({formatNumber(result.oldCost)} tr)
+              </span>
+              <span>
+                <i className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full bg-primary" />
+                Vốn nạp thêm ({formatNumber(state.addedMillions)} tr)
+              </span>
+              <span>
+                <i
+                  className={cn(
+                    "mr-1.5 inline-block h-2.5 w-2.5 rounded-full",
+                    result.pnl >= 0 ? "bg-profit" : "bg-loss",
+                  )}
+                />
+                Lợi nhuận ròng
+              </span>
+            </div>
+          </Card>
 
-        <div className="grid gap-5 md:grid-cols-3">
-          <Slider
-            id="simulation-added"
-            label="Tiền nạp mua thêm (triệu)"
-            value={state.addedMillions}
-            min={0}
-            max={50}
-            step={0.5}
-            display={`${formatNumber(state.addedMillions, 1)} tr`}
-            onChange={(value) =>
-              setState((previous) => ({ ...previous, addedMillions: value }))
-            }
-          />
-          <Slider
-            id="simulation-buy-price"
-            label="Giá mua thêm (nghìn đồng)"
-            value={state.buyPrice}
-            min={0.1}
-            max={buyMax}
-            step={buyStep}
-            display={formatNumber(state.buyPrice)}
-            onChange={(value) =>
-              setState((previous) => ({ ...previous, buyPrice: value }))
-            }
-          />
-          <Slider
-            id="simulation-target-price"
-            label="Giá mục tiêu (nghìn đồng)"
-            value={state.targetPrice}
-            min={targetMin}
-            max={targetMax}
-            step={targetStep}
-            display={formatNumber(state.targetPrice)}
-            onChange={(value) =>
-              setState((previous) => ({ ...previous, targetPrice: value }))
-            }
-          />
+          <Card className="space-y-5">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <Field
+                id="simulation-ticker"
+                label="Tên mã CP"
+                value={state.ticker}
+                onChange={(value) => updateField("ticker", value)}
+                min={0}
+                max={0}
+                step={1}
+                type="text"
+                maxLength={10}
+              />
+              <Field
+                id="simulation-current-value"
+                label="Giá trị hiện có (triệu)"
+                value={state.currentValue}
+                onChange={(value) => updateField("currentValue", value)}
+                min={0.1}
+                max={100000}
+                step={0.5}
+              />
+              <Field
+                id="simulation-old-average"
+                label="Giá vốn (nghìn đồng)"
+                value={state.oldAverage}
+                onChange={(value) => updateField("oldAverage", value)}
+                min={0.1}
+                max={5000}
+                step={0.05}
+              />
+              <Field
+                id="simulation-market-price"
+                label="Giá TT hiện tại (nghìn đồng)"
+                value={state.marketPrice}
+                onChange={updateMarketPrice}
+                min={0.1}
+                max={5000}
+                step={0.05}
+              />
+            </div>
+
+            <div className="grid gap-5 md:grid-cols-3">
+              <Slider
+                id="simulation-added"
+                label="Tiền nạp mua thêm (triệu)"
+                value={state.addedMillions}
+                min={0}
+                max={50}
+                step={0.5}
+                display={`${formatNumber(state.addedMillions, 1)} tr`}
+                onChange={(value) =>
+                  setState((previous) => ({
+                    ...previous,
+                    addedMillions: value,
+                  }))
+                }
+              />
+              <Slider
+                id="simulation-buy-price"
+                label="Giá mua thêm (nghìn đồng)"
+                value={state.buyPrice}
+                min={0.1}
+                max={buyMax}
+                step={buyStep}
+                display={formatNumber(state.buyPrice)}
+                onChange={(value) =>
+                  setState((previous) => ({ ...previous, buyPrice: value }))
+                }
+              />
+              <Slider
+                id="simulation-target-price"
+                label="Giá mục tiêu (nghìn đồng)"
+                value={state.targetPrice}
+                min={targetMin}
+                max={targetMax}
+                step={targetStep}
+                display={formatNumber(state.targetPrice)}
+                onChange={(value) =>
+                  setState((previous) => ({ ...previous, targetPrice: value }))
+                }
+              />
+            </div>
+          </Card>
         </div>
-      </Card>
+      </CollapsibleCard>
+
+      <AllocationCard />
     </div>
   );
 }
