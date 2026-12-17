@@ -289,10 +289,16 @@ export function AllocationCard() {
     );
   }
 
+  function focusNextAllocationInput(field: "pct" | "amt", index: number) {
+    const nextIndex = (index + 1) % CATEGORIES.length;
+    const nextId = `allocation-${field}-${CATEGORIES[nextIndex].id}`;
+    document.getElementById(nextId)?.focus();
+  }
+
   const alert = calculation.overBudget
     ? `Cảnh báo: Tổng tiền khóa cứng (${formatTr(calculation.lockedSum)}) đang vượt tổng tiền nhàn rỗi ${formatTr(calculation.lockedSum - calculation.totalVnd)}.`
     : calculation.totalPercent > 100
-      ? `Cảnh báo: Tổng % quỹ còn lại đang là ${formatPercent(calculation.totalPercent)}, vượt quá 100% (cần giảm ${formatPercent(calculation.totalPercent - 100)}).`
+      ? `Cảnh báo: Tổng % quỹ đang là ${formatPercent(calculation.totalPercent)}, vượt quá 100% (cần giảm ${formatPercent(calculation.totalPercent - 100)}).`
       : "";
 
   const allocatedShareSum = calculation.shares.reduce(
@@ -328,6 +334,12 @@ export function AllocationCard() {
               value={totalRaw}
               onChange={(event) => setTotalRaw(event.target.value)}
               onBlur={formatTotal}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter") return;
+                event.preventDefault();
+                formatTotal();
+                document.getElementById("allocation-pct-dcds")?.focus();
+              }}
               placeholder="Ví dụ: 18 hoặc 18tr"
               className="h-10 w-full rounded-lg border border-border bg-muted/40 px-3 pr-10 font-mono tabular-nums outline-none focus:border-primary"
             />
@@ -473,7 +485,14 @@ export function AllocationCard() {
         </div>
 
         <div className="table-scroll">
-          <table className="w-full text-left text-sm">
+          <table className="w-full table-fixed text-left text-sm">
+            <colgroup>
+              <col className="w-[24%]" />
+              <col className="w-[20%]" />
+              <col className="w-[18%]" />
+              <col className="w-[22%]" />
+              <col className="w-[16%]" />
+            </colgroup>
             <thead className="text-xs uppercase text-muted-foreground">
               <tr className="border-b border-border">
                 <th className="px-2 py-2">Danh mục</th>
@@ -520,8 +539,9 @@ export function AllocationCard() {
                             : "Chưa nhập"}
                       </span>
                     </td>
-                    <td className="px-2 py-2">
+                    <td className="px-2 py-2 text-right">
                       <input
+                        id={`allocation-pct-${category.id}`}
                         type="text"
                         inputMode="decimal"
                         value={
@@ -534,13 +554,19 @@ export function AllocationCard() {
                         onChange={(event) =>
                           updatePercent(index, event.target.value)
                         }
+                        onKeyDown={(event) => {
+                          if (event.key !== "Enter") return;
+                          event.preventDefault();
+                          focusNextAllocationInput("pct", index);
+                        }}
                         placeholder="%"
                         aria-label={`Phần trăm ${category.name}`}
-                        className="h-9 w-full max-w-24 rounded-lg border border-border bg-muted/40 px-2 text-right font-mono tabular-nums outline-none focus:border-primary"
+                        className="ml-auto block h-9 w-full max-w-24 rounded-lg border border-border bg-muted/40 px-2 text-right font-mono tabular-nums outline-none focus:border-primary"
                       />
                     </td>
-                    <td className="px-2 py-2">
+                    <td className="px-2 py-2 text-right">
                       <input
+                        id={`allocation-amt-${category.id}`}
                         type="text"
                         inputMode="decimal"
                         value={amountValue}
@@ -548,9 +574,15 @@ export function AllocationCard() {
                           updateAmount(index, event.target.value)
                         }
                         onBlur={() => formatAmount(index)}
+                        onKeyDown={(event) => {
+                          if (event.key !== "Enter") return;
+                          event.preventDefault();
+                          formatAmount(index);
+                          focusNextAllocationInput("amt", index);
+                        }}
                         placeholder="0"
                         aria-label={`Số tiền ${category.name}`}
-                        className="h-9 w-full max-w-28 rounded-lg border border-border bg-muted/40 px-2 text-right font-mono tabular-nums outline-none focus:border-primary"
+                        className="ml-auto block h-9 w-full max-w-28 rounded-lg border border-border bg-muted/40 px-2 text-right font-mono tabular-nums outline-none focus:border-primary"
                       />
                     </td>
                     <td className="px-2 py-2 text-right font-mono tabular-nums">
