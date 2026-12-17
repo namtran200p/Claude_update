@@ -253,13 +253,13 @@ export function SimulationPage() {
     state.targetPrice,
   ]);
 
-  const ticker = state.ticker.trim().toUpperCase() || "STOCK";
+  const ticker = state.ticker.trim().toUpperCase() || "MÃ CP";
   const averageDifference = oldAverage - result.newAverage;
   const pnlSign = result.pnl >= 0 ? "+" : "";
   const currentStatus =
     result.currentPnlPercent >= 0
-      ? `${ticker} · Up ${formatNumber(result.currentPnlPercent)}%`
-      : `${ticker} · Down ${formatNumber(Math.abs(result.currentPnlPercent))}%`;
+      ? `${ticker} · Đang lãi ${formatNumber(result.currentPnlPercent)}%`
+      : `${ticker} · Đang lỗ ${formatNumber(Math.abs(result.currentPnlPercent))}%`;
 
   function updateField(key: "ticker" | "currentValue" | "oldAverage" | "marketPrice", value: string) {
     setState((previous) => ({ ...previous, [key]: value }));
@@ -276,15 +276,15 @@ export function SimulationPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-4xl font-semibold">Simulation</h1>
+        <h1 className="text-4xl font-semibold">Giả lập</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Average cost and target profit calculator · values save in this browser
+          Công cụ tính trung bình giá &amp; lợi nhuận mục tiêu · tự động lưu trên trình duyệt
         </p>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3">
         <Card>
-          <p className="text-xs text-muted-foreground">P&L at target price · {ticker}</p>
+          <p className="text-xs text-muted-foreground">Lãi / Lỗ tại giá chốt · {ticker}</p>
           <p
             className={cn(
               "mt-2 text-2xl font-semibold tabular-nums",
@@ -292,30 +292,30 @@ export function SimulationPage() {
             )}
           >
             {pnlSign}
-            {formatNumber(result.pnl)}m
+            {formatNumber(result.pnl)} tr
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
             {pnlSign}
-            {formatNumber(result.pnlPercent)}% on {formatNumber(result.totalCost)}m capital
+            {formatNumber(result.pnlPercent)}% trên tổng vốn {formatNumber(result.totalCost)} tr
           </p>
         </Card>
         <Card>
-          <p className="text-xs text-muted-foreground">New break-even average</p>
+          <p className="text-xs text-muted-foreground">Giá vốn mới (hòa vốn)</p>
           <p className="mt-2 text-2xl font-semibold tabular-nums">
             {formatNumber(result.newAverage)}
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
-            {averageDifference >= 0 ? "Down" : "Up"}{" "}
-            {formatNumber(Math.abs(averageDifference))} from {formatNumber(oldAverage)}
+            {averageDifference >= 0 ? "Giảm" : "Tăng"}{" "}
+            {formatNumber(Math.abs(averageDifference))} giá so với {formatNumber(oldAverage)}
           </p>
         </Card>
         <Card>
-          <p className="text-xs text-muted-foreground">Portfolio value at target</p>
+          <p className="text-xs text-muted-foreground">Tổng giá trị tại giá chốt</p>
           <p className="mt-2 text-2xl font-semibold tabular-nums">
-            {formatNumber(result.totalValue)}m
+            {formatNumber(result.totalValue)} tr
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
-            Total ~{Math.round(result.totalShares).toLocaleString("vi-VN")} shares
+            Tổng ~{Math.round(result.totalShares).toLocaleString("vi-VN")} cổ phiếu
           </p>
         </Card>
       </div>
@@ -323,7 +323,7 @@ export function SimulationPage() {
       <Card className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-muted-foreground">
-            Portfolio structure at target price
+            Cơ cấu tổng giá trị danh mục tại giá mục tiêu
           </p>
           <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold">
             {currentStatus}
@@ -332,14 +332,14 @@ export function SimulationPage() {
         <div
           className="flex h-8 overflow-hidden rounded-lg bg-muted"
           role="img"
-          aria-label="Old capital, added capital and profit allocation"
+          aria-label="Tỷ trọng vốn cũ, vốn nạp thêm và lợi nhuận"
         >
           <div
             className="flex items-center justify-center overflow-hidden bg-slate-500 text-xs font-semibold text-white transition-[width] duration-150"
             style={{ width: `${result.oldSharePercent}%` }}
           >
             {result.oldSharePercent >= 14
-              ? `Old ${Math.round(result.oldSharePercent)}%`
+              ? `Vốn cũ ${Math.round(result.oldSharePercent)}%`
               : ""}
           </div>
           <div
@@ -347,7 +347,7 @@ export function SimulationPage() {
             style={{ width: `${result.newSharePercent}%` }}
           >
             {result.newSharePercent >= 12
-              ? `Added ${Math.round(result.newSharePercent)}%`
+              ? `Nạp ${Math.round(result.newSharePercent)}%`
               : ""}
           </div>
           <div
@@ -358,18 +358,18 @@ export function SimulationPage() {
             style={{ width: `${result.profitSharePercent}%` }}
           >
             {result.profitSharePercent >= 12
-              ? `Profit ${Math.round(result.profitSharePercent)}%`
+              ? `Lãi ${Math.round(result.profitSharePercent)}%`
               : ""}
           </div>
         </div>
         <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground">
           <span>
             <i className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full bg-slate-500" />
-            Old capital ({formatNumber(result.oldCost)}m)
+            Vốn cũ ({formatNumber(result.oldCost)} tr)
           </span>
           <span>
             <i className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full bg-primary" />
-            Added capital ({formatNumber(state.addedMillions)}m)
+            Vốn nạp thêm ({formatNumber(state.addedMillions)} tr)
           </span>
           <span>
             <i
@@ -378,7 +378,7 @@ export function SimulationPage() {
                 result.pnl >= 0 ? "bg-profit" : "bg-loss",
               )}
             />
-            Net profit
+            Lợi nhuận ròng
           </span>
         </div>
       </Card>
@@ -387,7 +387,7 @@ export function SimulationPage() {
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Field
             id="simulation-ticker"
-            label="Ticker"
+            label="Tên mã CP"
             value={state.ticker}
             onChange={(value) => updateField("ticker", value)}
             min={0}
@@ -398,7 +398,7 @@ export function SimulationPage() {
           />
           <Field
             id="simulation-current-value"
-            label="Current value (million)"
+            label="Giá trị hiện có (triệu)"
             value={state.currentValue}
             onChange={(value) => updateField("currentValue", value)}
             min={0.1}
@@ -407,7 +407,7 @@ export function SimulationPage() {
           />
           <Field
             id="simulation-old-average"
-            label="Old average (thousand)"
+            label="Giá vốn (nghìn đồng)"
             value={state.oldAverage}
             onChange={(value) => updateField("oldAverage", value)}
             min={0.1}
@@ -416,7 +416,7 @@ export function SimulationPage() {
           />
           <Field
             id="simulation-market-price"
-            label="Current market price (thousand)"
+            label="Giá TT hiện tại (nghìn đồng)"
             value={state.marketPrice}
             onChange={updateMarketPrice}
             min={0.1}
@@ -428,19 +428,19 @@ export function SimulationPage() {
         <div className="grid gap-5 md:grid-cols-3">
           <Slider
             id="simulation-added"
-            label="Additional capital (million)"
+            label="Tiền nạp mua thêm (triệu)"
             value={state.addedMillions}
             min={0}
             max={50}
             step={0.5}
-            display={`${formatNumber(state.addedMillions, 1)}m`}
+            display={`${formatNumber(state.addedMillions, 1)} tr`}
             onChange={(value) =>
               setState((previous) => ({ ...previous, addedMillions: value }))
             }
           />
           <Slider
             id="simulation-buy-price"
-            label="Additional buy price (thousand)"
+            label="Giá mua thêm (nghìn đồng)"
             value={state.buyPrice}
             min={0.1}
             max={buyMax}
@@ -452,7 +452,7 @@ export function SimulationPage() {
           />
           <Slider
             id="simulation-target-price"
-            label="Target price (thousand)"
+            label="Giá mục tiêu (nghìn đồng)"
             value={state.targetPrice}
             min={targetMin}
             max={targetMax}
