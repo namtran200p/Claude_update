@@ -55,6 +55,7 @@ const NAV_ASSETS = [
 
 const NAV_TOOLS = [
   { to: "/tplus", label: "Trade T+", icon: BarChart3 },
+  { to: "/simulation", label: "Simulation", icon: Calculator },
   { to: "/reports", label: "Reports", icon: Wallet },
   { to: "/calendar", label: "Calendar", icon: CalendarDays },
   { to: "/profile", label: "Profile", icon: UserRound },

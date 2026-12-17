@@ -20,6 +20,7 @@ import { Route as AppEtfRouteImport } from './routes/_app/etf'
 import { Route as AppProfileRouteImport } from './routes/_app/profile'
 import { Route as AppReportsRouteImport } from './routes/_app/reports'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
+import { Route as AppSimulationRouteImport } from './routes/_app/simulation'
 import { Route as AppStockRouteImport } from './routes/_app/stock'
 import { Route as AppTplusRouteImport } from './routes/_app/tplus'
 import { Route as ApiDcdsNavRouteImport } from './routes/api/dcds-nav'
@@ -80,6 +81,11 @@ const AppSettingsRoute = AppSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => AppRoute,
 } as any)
+const AppSimulationRoute = AppSimulationRouteImport.update({
+  id: '/simulation',
+  path: '/simulation',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppStockRoute = AppStockRouteImport.update({
   id: '/stock',
   path: '/stock',
@@ -117,6 +123,7 @@ export interface FileRoutesByFullPath {
   '/profile': typeof AppProfileRoute
   '/reports': typeof AppReportsRoute
   '/settings': typeof AppSettingsRoute
+  '/simulation': typeof AppSimulationRoute
   '/stock': typeof AppStockRoute
   '/tplus': typeof AppTplusRoute
   '/api/dcds-nav': typeof ApiDcdsNavRoute
@@ -133,6 +140,7 @@ export interface FileRoutesByTo {
   '/profile': typeof AppProfileRoute
   '/reports': typeof AppReportsRoute
   '/settings': typeof AppSettingsRoute
+  '/simulation': typeof AppSimulationRoute
   '/stock': typeof AppStockRoute
   '/tplus': typeof AppTplusRoute
   '/api/dcds-nav': typeof ApiDcdsNavRoute
@@ -152,6 +160,7 @@ export interface FileRoutesById {
   '/_app/profile': typeof AppProfileRoute
   '/_app/reports': typeof AppReportsRoute
   '/_app/settings': typeof AppSettingsRoute
+  '/_app/simulation': typeof AppSimulationRoute
   '/_app/stock': typeof AppStockRoute
   '/_app/tplus': typeof AppTplusRoute
   '/api/dcds-nav': typeof ApiDcdsNavRoute
@@ -172,6 +181,7 @@ export interface FileRouteTypes {
     | '/profile'
     | '/reports'
     | '/settings'
+    | '/simulation'
     | '/stock'
     | '/tplus'
     | '/api/dcds-nav'
@@ -188,6 +198,7 @@ export interface FileRouteTypes {
     | '/profile'
     | '/reports'
     | '/settings'
+    | '/simulation'
     | '/stock'
     | '/tplus'
     | '/api/dcds-nav'
@@ -206,6 +217,7 @@ export interface FileRouteTypes {
     | '/_app/profile'
     | '/_app/reports'
     | '/_app/settings'
+    | '/_app/simulation'
     | '/_app/stock'
     | '/_app/tplus'
     | '/api/dcds-nav'
@@ -301,6 +313,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/simulation': {
+      id: '/_app/simulation'
+      path: '/simulation'
+      fullPath: '/simulation'
+      preLoaderRoute: typeof AppSimulationRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/stock': {
       id: '/_app/stock'
       path: '/stock'
@@ -348,6 +367,7 @@ interface AppRouteChildren {
   AppProfileRoute: typeof AppProfileRoute
   AppReportsRoute: typeof AppReportsRoute
   AppSettingsRoute: typeof AppSettingsRoute
+  AppSimulationRoute: typeof AppSimulationRoute
   AppStockRoute: typeof AppStockRoute
   AppTplusRoute: typeof AppTplusRoute
   AppIndexRoute: typeof AppIndexRoute
@@ -362,6 +382,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppProfileRoute: AppProfileRoute,
   AppReportsRoute: AppReportsRoute,
   AppSettingsRoute: AppSettingsRoute,
+  AppSimulationRoute: AppSimulationRoute,
   AppStockRoute: AppStockRoute,
   AppTplusRoute: AppTplusRoute,
   AppIndexRoute: AppIndexRoute,
