@@ -5,6 +5,7 @@ import { Toaster } from "sonner";
 import { useUiStore } from "@/lib/ui-store";
 import { fetchSharedLoginTheme } from "@/lib/api/login-theme";
 import { useEffect } from "react";
+import { PwaRegistration } from "@/components/PwaRegistration";
 
 function ThemeSync() {
   const theme = useUiStore((s) => s.theme);
@@ -34,9 +35,16 @@ export function AppProviders({ children }: { children: ReactNode }) {
   return (
     <QueryClientProvider client={client}>
       <TooltipProvider>
+        <PwaRegistration />
         <ThemeSync />
         {children}
-        <Toaster position="top-center" offset={88} richColors closeButton toastOptions={{ className: "mx-auto" }} />
+        <Toaster
+          position="top-center"
+          offset={88}
+          richColors
+          closeButton
+          toastOptions={{ className: "mx-auto" }}
+        />
       </TooltipProvider>
     </QueryClientProvider>
   );

@@ -112,7 +112,8 @@ export function publicAppHost(hostHeader) {
  */
 export function resolvePublicHost(hostHeader) {
   return (
-    publicAppHost(process.env?.VITE_PUBLIC_HOSTNAME) || publicAppHost(hostHeader)
+    publicAppHost(process.env?.VITE_PUBLIC_HOSTNAME) ||
+    publicAppHost(hostHeader)
   );
 }
 
@@ -175,6 +176,18 @@ export function renderWebManifest(hostHeader) {
           sizes: "180x180",
           type: "image/png",
         },
+        {
+          src: "/__grok/icon-192.png",
+          sizes: "192x192",
+          type: "image/png",
+          purpose: "any",
+        },
+        {
+          src: "/__grok/icon-512.png",
+          sizes: "512x512",
+          type: "image/png",
+          purpose: "any",
+        },
       ],
     },
     null,
@@ -187,7 +200,10 @@ export function grokPwaHeadTags(appName = DEFAULT_APP_NAME) {
     // Standalone display comes from the manifest ("display": "standalone");
     // the legacy *-web-app-capable metas it replaces are deliberately absent.
     ["manifest", '<link rel="manifest" href="/__grok/manifest.webmanifest">'],
-    ["apple-touch-icon", '<link rel="apple-touch-icon" href="/__grok/icon-180.png">'],
+    [
+      "apple-touch-icon",
+      '<link rel="apple-touch-icon" href="/__grok/icon-180.png">',
+    ],
     [
       "apple-mobile-web-app-title",
       `<meta name="apple-mobile-web-app-title" content="${escapeHtml(appName)}">`,
@@ -200,24 +216,31 @@ export function grokPwaHeadTags(appName = DEFAULT_APP_NAME) {
   ];
 }
 
-export const GROK_EXTENSIONS_SCRIPT_SRC = "https://grok.com/grok-app-builder/extensions.js";
+export const GROK_EXTENSIONS_SCRIPT_SRC =
+  "https://grok.com/grok-app-builder/extensions.js";
 
 export function readGrokProjectId() {
-  const fromProcess = typeof process !== "undefined" ? process.env?.VITE_PROJECT_ID : "";
+  const fromProcess =
+    typeof process !== "undefined" ? process.env?.VITE_PROJECT_ID : "";
   return String(fromProcess ?? "").trim();
 }
 
 export function readXCreator() {
-  const fromProcess = typeof process !== "undefined" ? process.env?.X_CREATOR : "";
+  const fromProcess =
+    typeof process !== "undefined" ? process.env?.X_CREATOR : "";
   return String(fromProcess ?? "").trim();
 }
 
 export function readXCreatorId() {
-  const fromProcess = typeof process !== "undefined" ? process.env?.X_CREATOR_ID : "";
+  const fromProcess =
+    typeof process !== "undefined" ? process.env?.X_CREATOR_ID : "";
   return String(fromProcess ?? "").trim();
 }
 
-export function grokXCreatorHeadTags(creator = readXCreator(), creatorId = readXCreatorId()) {
+export function grokXCreatorHeadTags(
+  creator = readXCreator(),
+  creatorId = readXCreatorId(),
+) {
   const name = String(creator ?? "").trim();
   const id = String(creatorId ?? "").trim();
   if (!name || !id) return [];
@@ -246,7 +269,9 @@ export function readOgSite(cwd = process.cwd()) {
   try {
     const raw = readFileSync(join(cwd, OG_SITE_REL_PATH), "utf8");
     const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? parsed
+      : {};
   } catch {
     return {};
   }
@@ -322,11 +347,22 @@ export function siteHasCustomCard(site = {}) {
  * Vercel: the bake (`card=custom` / `image`) because the function cannot stat public/.
  * Otherwise empty — caller emits the og.grok.me placeholder.
  */
-export function resolveOgCardAsset(site = {}, cwd = process.cwd(), allowFsCard = true) {
+export function resolveOgCardAsset(
+  site = {},
+  cwd = process.cwd(),
+  allowFsCard = true,
+) {
   if (!allowFsCard) {
-    return siteHasCustomCard(site) ? String(site.image ?? "").trim() || "/og.jpg" : "";
+    return siteHasCustomCard(site)
+      ? String(site.image ?? "").trim() || "/og.jpg"
+      : "";
   }
-  return ogCardPublicPath(cwd) || (detectCustomOgCard(cwd, site) ? String(site.image ?? "").trim() || "/og.jpg" : "");
+  return (
+    ogCardPublicPath(cwd) ||
+    (detectCustomOgCard(cwd, site)
+      ? String(site.image ?? "").trim() || "/og.jpg"
+      : "")
+  );
 }
 
 /** Stamp `card=custom` when public/og.jpg or public/og.png is on disk. */
@@ -352,7 +388,9 @@ export function grokOgHeadTags({
   ];
   const description = String(site.description ?? "").trim();
   if (description) {
-    tags.push(`<meta property="og:description" content="${escapeHtml(description)}">`);
+    tags.push(
+      `<meta property="og:description" content="${escapeHtml(description)}">`,
+    );
   }
   if (String(site.type ?? "").toLowerCase() === "x:game") {
     tags.push(`<meta property="og:type" content="x:game">`);
@@ -371,7 +409,9 @@ export function grokOgHeadTags({
     const banner = String(site.banner ?? "").trim();
     if (banner) {
       const bannerUrl = `https://${publicHost}${banner.startsWith("/") ? banner : `/${banner}`}`;
-      tags.push(`<meta property="x:game:image" content="${escapeHtml(bannerUrl)}">`);
+      tags.push(
+        `<meta property="x:game:image" content="${escapeHtml(bannerUrl)}">`,
+      );
       tags.push(`<meta property="x:game:image:width" content="1200">`);
       tags.push(`<meta property="x:game:image:height" content="264">`);
     }
@@ -381,7 +421,9 @@ export function grokOgHeadTags({
 
 export function stripShareMetaTags(html) {
   return String(html).replace(/<meta\b[^>]*>/gi, (tag) => {
-    const attrs = [...tag.matchAll(/\b(?:property|name)\s*=\s*["']([^"']+)["']/gi)];
+    const attrs = [
+      ...tag.matchAll(/\b(?:property|name)\s*=\s*["']([^"']+)["']/gi),
+    ];
     for (const match of attrs) {
       if (SHARE_META_KEYS.has(String(match[1]).toLowerCase())) return "";
     }
@@ -394,19 +436,25 @@ function insertAfterHeadOpen(html, snippet) {
     return html.replace(/<head\b[^>]*>/i, (open) => `${open}${snippet}`);
   }
   if (/<html\b[^>]*>/i.test(html)) {
-    return html.replace(/<html\b[^>]*>/i, (open) => `${open}<head>${snippet}</head>`);
+    return html.replace(
+      /<html\b[^>]*>/i,
+      (open) => `${open}<head>${snippet}</head>`,
+    );
   }
   return `<!doctype html><html><head>${snippet}</head>${html}`;
 }
 
 function insertBeforeHeadClose(html, snippet) {
-  if (/<\/head>/i.test(html)) return html.replace(/<\/head>/i, `${snippet}</head>`);
+  if (/<\/head>/i.test(html))
+    return html.replace(/<\/head>/i, `${snippet}</head>`);
   return insertAfterHeadOpen(html, snippet);
 }
 
 export function normalizeHeadContext(ctx = {}) {
   const hasExplicitSite = Object.prototype.hasOwnProperty.call(ctx, "site");
-  const cwd = Object.prototype.hasOwnProperty.call(ctx, "cwd") ? ctx.cwd : undefined;
+  const cwd = Object.prototype.hasOwnProperty.call(ctx, "cwd")
+    ? ctx.cwd
+    : undefined;
   // Generic helper calls should not silently read the workspace, because tests
   // and ad-hoc callers expect a blank site unless they explicitly pass one.
   // The Vite/Nitro runtime still supplies `cwd`, so it can bake in the project
@@ -416,7 +464,11 @@ export function normalizeHeadContext(ctx = {}) {
     : cwd
       ? applyCustomCardFromFs(snapshotOgIdentity(cwd).site, cwd)
       : {};
-  const appName = resolveOgTitle(site, ctx.appName ?? DEFAULT_APP_NAME, ctx.host ?? "");
+  const appName = resolveOgTitle(
+    site,
+    ctx.appName ?? DEFAULT_APP_NAME,
+    ctx.host ?? "",
+  );
   return {
     appName,
     projectId: ctx.projectId ?? readGrokProjectId(),
@@ -431,7 +483,8 @@ export function normalizeHeadContext(ctx = {}) {
 export function injectGrokPwaHead(html, ctx = {}) {
   if (typeof html !== "string") return html;
   const hasExplicitSite = Object.prototype.hasOwnProperty.call(ctx, "site");
-  const { site, projectId, creator, creatorId, host, cwd } = normalizeHeadContext(ctx);
+  const { site, projectId, creator, creatorId, host, cwd } =
+    normalizeHeadContext(ctx);
   const documentTitle = titleFromDocument(html);
   const appName = resolveOgTitle(
     site,
@@ -443,8 +496,10 @@ export function injectGrokPwaHead(html, ctx = {}) {
 
   const missing = grokPwaHeadTags(appName)
     .filter(([key]) => {
-      if (key === "manifest") return !next.includes('href="/__grok/manifest.webmanifest"');
-      if (key === "apple-touch-icon") return !next.includes('href="/__grok/icon-180.png"');
+      if (key === "manifest")
+        return !next.includes('href="/__grok/manifest.webmanifest"');
+      if (key === "apple-touch-icon")
+        return !next.includes('href="/__grok/icon-180.png"');
       return !next.includes(`name="${key}"`);
     })
     .map(([, tag]) => tag);
@@ -464,14 +519,18 @@ export function injectGrokPwaHead(html, ctx = {}) {
   if (!next.includes("/grok-app-builder/extensions.js")) {
     missing.push(...grokExtensionsHeadTags(projectId));
   } else if (projectId && !next.includes('name="grok-project-id"')) {
-    missing.push(`<meta name="grok-project-id" content="${escapeHtml(projectId)}">`);
+    missing.push(
+      `<meta name="grok-project-id" content="${escapeHtml(projectId)}">`,
+    );
   }
   if (
     projectId &&
     !next.includes('property="grok:app_id"') &&
     !next.includes("property='grok:app_id'")
   ) {
-    missing.push(`<meta property="grok:app_id" content="${escapeHtml(projectId)}">`);
+    missing.push(
+      `<meta property="grok:app_id" content="${escapeHtml(projectId)}">`,
+    );
   }
   const creatorTags = grokXCreatorHeadTags(creator, creatorId);
   if (creatorTags.length > 0) {
@@ -525,9 +584,16 @@ export function createHeadInjector(ctx = {}) {
       if (at === -1) return [];
       done = true;
       pending = [];
-      const closeLen = joined.toString("latin1", at).match(/^<\/head>/i)[0].length;
+      const closeLen = joined
+        .toString("latin1", at)
+        .match(/^<\/head>/i)[0].length;
       const head = apply(joined.subarray(0, at + closeLen).toString("utf8"));
-      return [Buffer.concat([Buffer.from(head, "utf8"), joined.subarray(at + closeLen)])];
+      return [
+        Buffer.concat([
+          Buffer.from(head, "utf8"),
+          joined.subarray(at + closeLen),
+        ]),
+      ];
     },
     /** @returns {Buffer[]} whatever is still buffered (no `</head>` seen) */
     flush() {

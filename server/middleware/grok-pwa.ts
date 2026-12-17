@@ -32,7 +32,9 @@ interface GrokPwaEvent {
 
 function requestHost(event: GrokPwaEvent): string {
   return (
-    event.req.headers.get("x-forwarded-host") ?? event.req.headers.get("host") ?? event.url.host
+    event.req.headers.get("x-forwarded-host") ??
+    event.req.headers.get("host") ??
+    event.url.host
   );
 }
 
@@ -70,7 +72,25 @@ export default async function grokPwaMiddleware(
   const path = event.url.pathname;
   const urlWithQuery = path + event.url.search;
 
-  if (path === "/__grok/manifest.webmanifest" || path === "/__grok/manifest.json") {
+  if (path === "/sw.js") {
+    const result = await next();
+    if (result instanceof Response) {
+      const headers = new Headers(result.headers);
+      headers.set("cache-control", "no-cache");
+      headers.set("service-worker-allowed", "/");
+      return new Response(result.body, {
+        status: result.status,
+        statusText: result.statusText,
+        headers,
+      });
+    }
+    return result;
+  }
+
+  if (
+    path === "/__grok/manifest.webmanifest" ||
+    path === "/__grok/manifest.json"
+  ) {
     return new Response(renderWebManifest(requestHost(event)), {
       headers: {
         "content-type": "application/manifest+json; charset=utf-8",
