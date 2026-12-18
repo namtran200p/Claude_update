@@ -354,10 +354,11 @@ function BlackHoleIcon({
     const maxOrbit = 100;
     const maxOpacity = 1;
     const lineWidth = 0.6;
-    const opacityBuckets = 16;
+    const opacityBuckets = 8;
     const minOpacity = 0.05;
-    const normalStars = 1400;
-    const expanseStars = 2000;
+    const compact = window.matchMedia("(max-width: 639px), (pointer: coarse)").matches;
+    const normalStars = compact ? 260 : 360;
+    const expanseStars = compact ? 420 : 540;
     const stars: {
       index: number;
       x: number;
@@ -377,9 +378,11 @@ function BlackHoleIcon({
 
     let width = 0;
     let height = 0;
-    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let dpr = Math.min(window.devicePixelRatio || 1, compact ? 1.25 : 1.5);
     let maxRadius = 0;
     let frameId = 0;
+    let lastFrameAt = 0;
+    let canvasModeOpen = false;
     let resizeTimer: ReturnType<typeof setTimeout> | null = null;
     let startTime = 0;
     let currentTime = 0;
@@ -397,9 +400,21 @@ function BlackHoleIcon({
       );
 
     const resize = () => {
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
-      width = window.innerWidth;
-      height = window.innerHeight;
+      dpr = Math.min(window.devicePixelRatio || 1, compact ? 1.25 : 1.5);
+      const open = stateRef.current.open;
+      const iconPosition = stateRef.current.position;
+      const size = open ? Math.max(window.innerWidth, window.innerHeight) : 180;
+      width = open ? window.innerWidth : size;
+      height = open ? window.innerHeight : size;
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+      canvas.style.left = open
+        ? "0px"
+        : `${iconPosition.x + BUTTON_SIZE / 2 - width / 2}px`;
+      canvas.style.top = open
+        ? "0px"
+        : `${iconPosition.y + BUTTON_SIZE / 2 - height / 2}px`;
+      canvasModeOpen = open;
       maxRadius = Math.max(width, height) * 1.2;
       canvas.width = Math.ceil(width * dpr);
       canvas.height = Math.ceil(height * dpr);
@@ -444,15 +459,20 @@ function BlackHoleIcon({
 
     const animate = () => {
       if (document.visibilityState !== "visible") return;
+      const now = performance.now();
+      if (now - lastFrameAt < 1000 / 30) {
+        frameId = requestAnimationFrame(animate);
+        return;
+      }
+      lastFrameAt = now;
       currentTime = (Date.now() - startTime) / 50;
-      ctx.globalCompositeOperation = "destination-out";
-      ctx.fillStyle = "rgba(0, 0, 0, 0.25)";
-      ctx.fillRect(0, 0, width, height);
+      ctx.clearRect(0, 0, width, height);
       ctx.globalCompositeOperation = "lighter";
 
       const { open: expanse, hovered: collapse, position: iconPosition, theme: nextTheme } = stateRef.current;
-      const centerX = iconPosition.x + BUTTON_SIZE / 2;
-      const centerY = iconPosition.y + BUTTON_SIZE / 2;
+      if (expanse !== canvasModeOpen) resize();
+      const centerX = expanse ? iconPosition.x + BUTTON_SIZE / 2 : width / 2;
+      const centerY = expanse ? iconPosition.y + BUTTON_SIZE / 2 : height / 2;
 
       currentTheme = nextTheme;
       const paths = Array.from({ length: opacityBuckets }, () => new Path2D());
@@ -561,7 +581,14 @@ function BlackHoleIcon({
     };
   }, []);
 
-  return <canvas ref={canvasRef} className="pointer-events-none fixed inset-0 z-[119] h-dvh w-screen" aria-hidden="true" />;
+  return (
+    <canvas
+      ref={canvasRef}
+      className="pointer-events-none fixed z-[119]"
+      aria-hidden="true"
+      style={{ contain: "strict", willChange: "transform" }}
+    />
+  );
 }
 
 export function PixelAssistant({
