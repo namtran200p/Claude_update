@@ -340,7 +340,7 @@ export function AllocationCard() {
                 formatTotal();
                 document.getElementById("allocation-pct-dcds")?.focus();
               }}
-              placeholder="Ví dụ: 18 hoặc 18tr"
+              placeholder="..."
               className="h-10 w-full rounded-lg border border-border bg-muted/40 px-3 pr-10 font-mono tabular-nums outline-none focus:border-primary"
             />
             <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bot, Check, Grip, History, LoaderCircle, MessageCircle, Plus, Send, Sparkles, Trash2, X } from "lucide-react";
+import { Bot, Check, Grip, History, LoaderCircle, MessageCircle, Plus, Send, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -31,6 +31,7 @@ import {
   type ThemeMode,
 } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
+import { PixelBlackHole } from "@/components/PixelBlackHole";
 
 type PixelSource = { title: string; url: string; publishedDate?: string };
 
@@ -48,9 +49,32 @@ type PixelMessage = {
 };
 
 type Position = { x: number; y: number };
-const BUTTON_SIZE = 64;
+const BUTTON_SIZE = 48;
 /** Khoảng trống giữa mép dưới khung chat và icon (không chạm nhau). */
 const ICON_GAP = 12;
+
+function normalizePanelSize(size: AssistantPanelSize): AssistantPanelSize {
+  return {
+    ...size,
+    width: Math.max(300, size.width),
+    height: Math.max(200, size.height),
+  };
+}
+
+function panelLayout(
+  viewportWidth: number,
+  viewportHeight: number,
+  size: AssistantPanelSize,
+) {
+  const width = Math.min(size.width, Math.max(0, viewportWidth - 32));
+  const height = Math.min(size.height, Math.max(0, viewportHeight - 32));
+  return {
+    width,
+    height,
+    left: Math.max(16, viewportWidth - width - 16),
+    top: Math.max(16, viewportHeight - height - 16),
+  };
+}
 
 const QUIZ_CHOICES = [
 
@@ -331,239 +355,6 @@ function quizMessage(): PixelMessage {
   };
 }
 
-function BlackHoleIcon({
-  open,
-  hovered,
-  position,
-  theme,
-}: {
-  open: boolean;
-  hovered: boolean;
-  position: Position;
-  theme: ThemeMode;
-}) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const stateRef = useRef({ open, hovered, position, theme });
-  stateRef.current = { open, hovered, position, theme };
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    const ctx = canvas?.getContext("2d");
-    if (!canvas || !ctx) return;
-
-    const maxOrbit = 100;
-    const maxOpacity = 1;
-    const lineWidth = 0.6;
-    const opacityBuckets = 16;
-    const minOpacity = 0.05;
-    const normalStars = 1400;
-    const expanseStars = 2000;
-    const stars: {
-      index: number;
-      x: number;
-      y: number;
-      yOrigin: number;
-      speed: number;
-      rotation: number;
-      startRotation: number;
-      collapseBonus: number;
-      hoverPos: number;
-      expansePos: number;
-      prevR: number;
-      prevX: number;
-      prevY: number;
-      opacity: number;
-    }[] = [];
-
-    let width = 0;
-    let height = 0;
-    let dpr = Math.min(window.devicePixelRatio || 1, 2);
-    let maxRadius = 0;
-    let frameId = 0;
-    let resizeTimer: ReturnType<typeof setTimeout> | null = null;
-    let startTime = 0;
-    let currentTime = 0;
-    let currentTheme = stateRef.current.theme;
-    let wasExpanse = false;
-
-    const colorForOpacity = (opacity: number) =>
-      `rgba(${currentTheme === "dark" ? "255, 255, 255" : "0, 0, 0"}, ${opacity.toFixed(3)})`;
-    const opacityForBucket = (bucket: number) =>
-      minOpacity + (bucket / (opacityBuckets - 1)) * (maxOpacity - minOpacity);
-    const bucketForOpacity = (opacity: number) =>
-      Math.round(
-        ((opacity - minOpacity) / (maxOpacity - minOpacity)) *
-          (opacityBuckets - 1),
-      );
-
-    const resize = () => {
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
-      width = window.innerWidth;
-      height = window.innerHeight;
-      maxRadius = Math.max(width, height) * 1.2;
-      canvas.width = Math.ceil(width * dpr);
-      canvas.height = Math.ceil(height * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, width, height);
-      createStars();
-    };
-
-    const createStars = () => {
-      stars.length = 0;
-      for (let i = 0; i < expanseStars; i += 1) {
-        const orbitRanges = [
-          Math.random() * (maxOrbit / 2) + 1,
-          Math.random() * maxOrbit + maxOrbit / 2,
-        ];
-        const orbital = (orbitRanges[0] + orbitRanges[1]) / 2;
-        const startRotation = (Math.floor(Math.random() * 360) + 1) * Math.PI / 180;
-        const collapseBonus = Math.max(0, orbital - maxOrbit * 0.7);
-        const distFactor = Math.pow(Math.random(), 1.8);
-        const expanseRadius = distFactor * maxRadius;
-        const baseAlpha = 1 - (expanseRadius / maxRadius) * 0.85;
-        const opacity = Math.max(0.05, baseAlpha * maxOpacity);
-
-        stars.push({
-          index: i,
-          x: 0,
-          y: orbital,
-          yOrigin: orbital,
-          speed: (Math.floor(Math.random() * 2.5) + 1.5) * Math.PI / 180,
-          rotation: 0,
-          startRotation,
-          collapseBonus,
-          hoverPos: maxOrbit / 2 + collapseBonus,
-          expansePos: -expanseRadius,
-          prevR: startRotation,
-          prevX: 0,
-          prevY: orbital,
-          opacity,
-        });
-      }
-    };
-
-    const animate = () => {
-      if (document.visibilityState !== "visible") return;
-      currentTime = (Date.now() - startTime) / 50;
-      ctx.globalCompositeOperation = "destination-out";
-      ctx.fillStyle = "rgba(0, 0, 0, 0.25)";
-      ctx.fillRect(0, 0, width, height);
-      ctx.globalCompositeOperation = "lighter";
-
-      const { open: expanse, hovered: collapse, position: iconPosition, theme: nextTheme } = stateRef.current;
-      const centerX = iconPosition.x + BUTTON_SIZE / 2;
-      const centerY = iconPosition.y + BUTTON_SIZE / 2;
-
-      currentTheme = nextTheme;
-      const paths = Array.from({ length: opacityBuckets }, () => new Path2D());
-
-      if (expanse && !wasExpanse) {
-        for (const star of stars) {
-          star.y = 0;
-          star.prevY = 0;
-          star.prevX = 0;
-        }
-      }
-      wasExpanse = expanse;
-
-      for (const star of stars) {
-        if (!expanse && star.index >= normalStars) continue;
-        if (expanse && star.index >= expanseStars) continue;
-
-        if (expanse) {
-          star.rotation = star.startRotation + currentTime * (star.speed / 2);
-          star.y += (star.expansePos - star.y) * 0.05;
-        } else if (collapse) {
-          star.rotation = star.startRotation + currentTime * star.speed;
-          if (star.y > star.hoverPos) star.y -= (star.hoverPos - star.y) / -5;
-          if (star.y < star.hoverPos - 4) star.y += 2.5;
-        } else {
-          star.rotation = star.startRotation + currentTime * star.speed;
-          star.y += (star.yOrigin - star.y) * 0.08;
-        }
-
-        const previousCos = Math.cos(star.prevR);
-        const previousSin = Math.sin(star.prevR);
-        const previousX =
-          centerX + previousCos * star.prevX - previousSin * star.prevY;
-        const previousY =
-          centerY + previousSin * star.prevX + previousCos * star.prevY;
-        const currentCos = Math.cos(star.rotation);
-        const currentSin = Math.sin(star.rotation);
-        const currentX = centerX + currentCos * star.x - currentSin * star.y;
-        const currentY = centerY + currentSin * star.x + currentCos * star.y;
-        const padding = lineWidth / 2 + 1;
-        if (
-          (previousX < -padding && currentX < -padding) ||
-          (previousX > width + padding && currentX > width + padding) ||
-          (previousY < -padding && currentY < -padding) ||
-          (previousY > height + padding && currentY > height + padding)
-        ) {
-          star.prevR = star.rotation;
-          star.prevX = star.x;
-          star.prevY = star.y;
-          continue;
-        }
-
-        const deltaX = currentX - previousX;
-        const deltaY = currentY - previousY;
-        if (deltaX * deltaX + deltaY * deltaY >= 0.25) {
-          const bucket = Math.max(
-            0,
-            Math.min(opacityBuckets - 1, bucketForOpacity(star.opacity)),
-          );
-          paths[bucket].moveTo(previousX, previousY);
-          paths[bucket].lineTo(currentX, currentY);
-        }
-
-        star.prevR = star.rotation;
-        star.prevX = star.x;
-        star.prevY = star.y;
-      }
-
-      ctx.lineWidth = lineWidth;
-      for (let bucket = 0; bucket < opacityBuckets; bucket += 1) {
-        ctx.strokeStyle = colorForOpacity(opacityForBucket(bucket));
-        ctx.stroke(paths[bucket]);
-      }
-
-      ctx.globalCompositeOperation = "source-over";
-      frameId = requestAnimationFrame(animate);
-    };
-
-    const start = () => {
-      cancelAnimationFrame(frameId);
-      if (document.visibilityState !== "visible") return;
-      if (startTime === 0) startTime = Date.now();
-      frameId = requestAnimationFrame(animate);
-    };
-
-    const handleResize = () => {
-      if (resizeTimer) clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(() => {
-        resize();
-        start();
-      }, 150);
-    };
-
-    resize();
-    start();
-    document.addEventListener("visibilitychange", start);
-    window.addEventListener("resize", handleResize);
-    window.addEventListener("orientationchange", handleResize);
-
-    return () => {
-    cancelAnimationFrame(frameId);
-    if (resizeTimer) clearTimeout(resizeTimer);
-    document.removeEventListener("visibilitychange", start);
-    window.removeEventListener("resize", handleResize);
-    window.removeEventListener("orientationchange", handleResize);
-    };
-  }, []);
-
-  return <canvas ref={canvasRef} className="pointer-events-none fixed inset-0 z-[119] h-dvh w-screen" aria-hidden="true" />;
-}
-
 export function PixelAssistant({
   portfolio,
   onOpenChange,
@@ -572,7 +363,6 @@ export function PixelAssistant({
   onOpenChange?: (open: boolean) => void;
 }) {
   const queryClient = useQueryClient();
-  const theme = useUiStore((state) => state.theme);
   const setTheme = useUiStore((state) => state.setTheme);
   const setLoginTheme = useUiStore((state) => state.setLoginTheme);
   const assistantPanelSize = useUiStore((state) => state.assistantPanelSize);
@@ -588,7 +378,7 @@ export function PixelAssistant({
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
   const [dragging, setDragging] = useState(false);
   const [iconHovered, setIconHovered] = useState(false);
-  const [unread, setUnread] = useState(false);
+  const [staticStarMode, setStaticStarMode] = useState(false);
   const [notification, setNotification] = useState<PixelMessage | null>(null);
 
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -616,21 +406,42 @@ export function PixelAssistant({
   const openRef = useRef(open);
   const notificationTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dragOrigin = useRef<{ x: number; y: number; pointerX: number; pointerY: number } | null>(null);
+  const dragTarget = useRef<Position>({ x: 0, y: 0 });
+  const dragRaf = useRef(0);
   const dragged = useRef(false);
   const ignoreTriggerClick = useRef(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const positionRef = useRef(position);
   positionRef.current = position;
   const panelRef = useRef<HTMLDivElement>(null);
-  const targetPanelSize = useRef<AssistantPanelSize>(assistantPanelSize);
-  const currentSize = useRef<AssistantPanelSize>(assistantPanelSize);
+  const targetPanelSize = useRef<AssistantPanelSize>(
+    normalizePanelSize(assistantPanelSize),
+  );
+  const currentSize = useRef<AssistantPanelSize>(
+    normalizePanelSize(assistantPanelSize),
+  );
   const rafResizeRef = useRef<number>(0);
   const resizeStart = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
+  const iconPositionApi = useRef<{
+    setIconPos: (x: number, y: number) => void;
+  } | null>(null);
+  useEffect(() => {
+    const normalized = normalizePanelSize(assistantPanelSize);
+    targetPanelSize.current = normalized;
+    currentSize.current = normalized;
+  }, [assistantPanelSize]);
 
   useEffect(() => {
-    targetPanelSize.current = assistantPanelSize;
-    currentSize.current = assistantPanelSize;
-  }, [assistantPanelSize]);
+    const layout = panelLayout(
+      viewport.width,
+      viewport.height,
+      normalizePanelSize(assistantPanelSize),
+    );
+    targetPanelSize.current = {
+      width: layout.width,
+      height: layout.height,
+    };
+  }, [assistantPanelSize, viewport.width, viewport.height]);
 
   // High-performance smooth resize (Dragon-style)
   useEffect(() => {
@@ -646,14 +457,17 @@ export function PixelAssistant({
       }
 
       if (panelRef.current) {
-        const w = currentSize.current.width;
-        const h = currentSize.current.height;
-        const icon = positionRef.current;
+        const layout = panelLayout(
+          window.innerWidth,
+          window.innerHeight,
+          currentSize.current,
+        );
+        const w = layout.width;
+        const h = layout.height;
         panelRef.current.style.width = `${w}px`;
         panelRef.current.style.height = `${h}px`;
-        // Neo góc dưới phải = icon; kéo góc trên trái thì icon không chạy
-        panelRef.current.style.left = `${icon.x + BUTTON_SIZE - w}px`;
-        panelRef.current.style.top = `${icon.y - ICON_GAP - h}px`;
+        panelRef.current.style.left = `${layout.left}px`;
+        panelRef.current.style.top = `${layout.top}px`;
       }
 
       rafResizeRef.current = requestAnimationFrame(smoothResize);
@@ -724,7 +538,6 @@ export function PixelAssistant({
     setMessages((current) => [...current, message]);
     if (!openRef.current) {
       setNotification(message);
-      setUnread(true);
       if (notificationTimer.current) clearTimeout(notificationTimer.current);
       notificationTimer.current = setTimeout(() => setNotification(null), 12_000);
     }
@@ -746,11 +559,10 @@ export function PixelAssistant({
       dismissNotification();
       const next = !openRef.current;
       if (next) {
-        const margin = 20;
-        const iconX = Math.max(12, window.innerWidth - BUTTON_SIZE - margin);
-        const iconY = Math.max(12, window.innerHeight - BUTTON_SIZE - margin);
-        positionRef.current = { x: iconX, y: iconY };
-        setPosition({ x: iconX, y: iconY });
+        const icon = positionRef.current;
+        const iconX = icon.x + BUTTON_SIZE / 2;
+        const iconY = icon.y + BUTTON_SIZE / 2;
+        setPosition(icon);
 
         const maxH = Math.max(200, iconY - ICON_GAP - 12);
         const maxW = Math.max(300, iconX + BUTTON_SIZE - 12);
@@ -771,11 +583,32 @@ export function PixelAssistant({
       }
       openRef.current = next;
       setOpen(next);
-      setUnread(false);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [dismissNotification]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.repeat ||
+        event.ctrlKey ||
+        !event.altKey ||
+        event.metaKey ||
+        event.shiftKey
+      ) {
+        return;
+      }
+      const isQ =
+        event.code === "KeyQ" ||
+        event.key.toLowerCase() === "q";
+      if (!isQ) return;
+      event.preventDefault();
+      setStaticStarMode((current) => !current);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   useEffect(() => {
     const resize = () => {
@@ -847,8 +680,16 @@ export function PixelAssistant({
 
   function beginDrag(event: PointerEvent<HTMLButtonElement>) {
     if (event.button !== 0) return;
+    cancelAnimationFrame(dragRaf.current);
     event.currentTarget.setPointerCapture(event.pointerId);
-    dragOrigin.current = { x: position.x, y: position.y, pointerX: event.clientX, pointerY: event.clientY };
+    const origin = positionRef.current;
+    dragOrigin.current = {
+      x: origin.x,
+      y: origin.y,
+      pointerX: event.clientX,
+      pointerY: event.clientY,
+    };
+    dragTarget.current = origin;
     dragged.current = false;
     setDragging(true);
 
@@ -868,10 +709,24 @@ export function PixelAssistant({
     const dy = event.clientY - origin.pointerY;
     if (Math.abs(dx) + Math.abs(dy) > 6) dragged.current = true;
     if (!dragged.current) return;
-    setPosition({
-      x: Math.min(Math.max(origin.x + dx, -BUTTON_SIZE / 2), window.innerWidth - BUTTON_SIZE / 2),
-      y: Math.min(Math.max(origin.y + dy, 12), window.innerHeight - BUTTON_SIZE - 12),
-    });
+    const next = {
+      x: Math.min(
+        Math.max(origin.x + dx, -BUTTON_SIZE / 2),
+        window.innerWidth - BUTTON_SIZE / 2,
+      ),
+      y: Math.min(
+        Math.max(origin.y + dy, 12),
+        window.innerHeight - BUTTON_SIZE - 12,
+      ),
+    };
+    dragTarget.current = next;
+    positionRef.current = next;
+    event.currentTarget.style.left = `${next.x}px`;
+    event.currentTarget.style.top = `${next.y}px`;
+    iconPositionApi.current?.setIconPos(
+      next.x + BUTTON_SIZE / 2,
+      next.y + BUTTON_SIZE / 2,
+    );
   }
 
   function endDrag() {
@@ -882,14 +737,50 @@ export function PixelAssistant({
     if (!dragged.current) return;
     ignoreTriggerClick.current = false;
 
-    setPosition((current) => {
-      const maxX = Math.max(0, window.innerWidth - BUTTON_SIZE);
-      const nearLeft = current.x + BUTTON_SIZE / 2 < window.innerWidth / 2;
-      return {
-        x: nearLeft ? 8 : maxX - 8,
-        y: Math.min(Math.max(current.y, 12), window.innerHeight - BUTTON_SIZE - 12),
+    const current = dragTarget.current;
+    const maxX = Math.max(0, window.innerWidth - BUTTON_SIZE);
+    const target = {
+      x: current.x + BUTTON_SIZE / 2 < window.innerWidth / 2
+        ? 8
+        : maxX - 8,
+      y: Math.min(
+        Math.max(current.y, 12),
+        window.innerHeight - BUTTON_SIZE - 12,
+      ),
+    };
+    const button = document.querySelector<HTMLButtonElement>(
+      'button[aria-label="Mở Pixel"], button[aria-label="Đóng Pixel"]',
+    );
+    if (!button) {
+      setPosition(target);
+      positionRef.current = target;
+      return;
+    }
+    const start = performance.now();
+    const from = current;
+    const animate = (now: number) => {
+      const progress = Math.min(1, (now - start) / 260);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const next = {
+        x: from.x + (target.x - from.x) * eased,
+        y: from.y + (target.y - from.y) * eased,
       };
-    });
+      positionRef.current = next;
+      button.style.left = `${next.x}px`;
+      button.style.top = `${next.y}px`;
+      iconPositionApi.current?.setIconPos(
+        next.x + BUTTON_SIZE / 2,
+        next.y + BUTTON_SIZE / 2,
+      );
+      if (progress < 1) {
+        dragRaf.current = requestAnimationFrame(animate);
+      } else {
+        dragRaf.current = 0;
+        positionRef.current = target;
+        setPosition(target);
+      }
+    };
+    dragRaf.current = requestAnimationFrame(animate);
 
   }
 
@@ -1087,11 +978,15 @@ export function PixelAssistant({
   }
 
     const onLeft = position.x + BUTTON_SIZE / 2 < viewport.width / 2;
-    const panelWidth = currentSize.current.width;
-    const panelHeight = currentSize.current.height;
-    // Khung nằm phía trên icon, góc dưới phải; cách ICON_GAP — không chạm
-    const panelLeft = position.x + BUTTON_SIZE - panelWidth;
-    const panelTop = position.y - ICON_GAP - panelHeight;
+    const layout = panelLayout(
+      viewport.width,
+      viewport.height,
+      currentSize.current,
+    );
+    const panelWidth = layout.width;
+    const panelHeight = layout.height;
+    const panelLeft = layout.left;
+    const panelTop = layout.top;
     const notificationAbove = position.y > viewport.height / 2;
 
     return (
@@ -1115,7 +1010,6 @@ export function PixelAssistant({
               dismissNotification();
               openRef.current = true;
               setOpen(true);
-              setUnread(false);
             }}
             aria-label="Mở tin nhắn mới từ Pixel"
           >
@@ -1185,7 +1079,7 @@ export function PixelAssistant({
             {open && (
               <section
                 ref={panelRef}
-                className={cn("fixed-surface fixed flex flex-col overflow-hidden rounded-2xl border border-border/80 text-card-foreground shadow-[0_16px_48px_rgba(15,23,42,0.22)]", historyOpen ? "z-40" : "z-[130]")}
+                className={cn("fixed-surface fixed flex flex-col overflow-hidden rounded-2xl border border-border/80 text-card-foreground shadow-[0_16px_48px_rgba(15,23,42,0.22)]", historyOpen ? "z-40" : "z-[170]")}
                 style={{
                   width: panelWidth,
                   height: panelHeight,
@@ -1195,6 +1089,9 @@ export function PixelAssistant({
                   top: panelTop,
                   left: panelLeft,
                   willChange: "width, height, top, left",
+                  background: "rgba(10,20,34,.95)",
+                  borderRadius: "18px",
+                  backdropFilter: "none",
                 }}
                 aria-label="Trò chuyện với Pixel"
               >
@@ -1203,7 +1100,7 @@ export function PixelAssistant({
 
           <header className="flex items-center justify-between border-b border-border/70 px-4 py-3">
             <div className="flex items-center gap-3">
-              <span className="grid h-9 w-9 place-items-center rounded-xl bg-primary/10 text-primary"><Bot className="h-5 w-5" /></span>
+              <span className="grid h-9 w-9 place-items-center rounded-full bg-primary text-xs font-bold text-primary-foreground">P</span>
               <div><p className="text-sm font-semibold">Pixel</p><p className="text-[11px] text-muted-foreground">Trợ lý danh mục của bạn</p></div>
             </div>
             <div className="flex items-center gap-1">
@@ -1343,13 +1240,11 @@ export function PixelAssistant({
 
           const willOpen = !openRef.current;
 
-          // Khi MỞ: icon luôn về góc dưới phải màn hình (gọi setPosition NGOÀI setOpen)
           if (willOpen) {
-            const margin = 20;
-            const iconX = Math.max(12, window.innerWidth - BUTTON_SIZE - margin);
-            const iconY = Math.max(12, window.innerHeight - BUTTON_SIZE - margin);
-            positionRef.current = { x: iconX, y: iconY };
-            setPosition({ x: iconX, y: iconY });
+            const icon = positionRef.current;
+            const iconX = icon.x + BUTTON_SIZE / 2;
+            const iconY = icon.y + BUTTON_SIZE / 2;
+            setPosition(icon);
 
             const maxH = Math.max(200, iconY - ICON_GAP - 12);
             const maxW = Math.max(300, iconX + BUTTON_SIZE - 12);
@@ -1365,22 +1260,33 @@ export function PixelAssistant({
 
           openRef.current = willOpen;
           setOpen(willOpen);
-          setUnread(false);
         }}
         className={cn(
-          "fixed grid h-16 w-16 touch-none place-items-center rounded-full border-0 bg-transparent p-0 text-primary shadow-none transition-transform hover:scale-105 hover:shadow-none",
+          "fixed grid h-12 w-12 touch-none place-items-center rounded-full border-0 bg-transparent p-0 text-primary shadow-none transition-transform hover:scale-105 hover:shadow-none",
           open ? "z-[140]" : "z-120",
           dragging && "scale-105 cursor-grabbing",
         )}
-        style={{ left: position.x, top: position.y, background: "transparent", boxShadow: "none" }}
+        style={{
+          left: position.x,
+          top: position.y,
+          background: "transparent",
+          boxShadow: "none",
+          zIndex: 162,
+        }}
         aria-label={open ? "Đóng Pixel" : "Mở Pixel"}
-        title="Kéo để di chuyển · Pixel"
-      >
-        <span className="absolute -right-1 -top-1 grid h-5 w-5 place-items-center rounded-full border-2 border-card bg-secondary text-secondary-foreground" aria-hidden="true">
-          {unread ? <Sparkles className="h-3 w-3" /> : <Grip className="h-3 w-3" />}
-        </span>
-      </button>
-      <BlackHoleIcon open={open} hovered={iconHovered} position={position} theme={theme} />
+        title={
+          staticStarMode
+            ? "Kéo để di chuyển · Alt+Q: sao tĩnh"
+            : "Kéo để di chuyển · Alt+Q: xoay"
+        }
+      />
+      <PixelBlackHole
+        open={open}
+        hovered={iconHovered}
+        position={position}
+        staticMode={staticStarMode}
+        positionApiRef={iconPositionApi}
+      />
     </>
   );
 }

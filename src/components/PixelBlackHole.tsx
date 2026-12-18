@@ -1,0 +1,477 @@
+/* eslint-disable react-hooks/exhaustive-deps */
+import { useEffect, useRef, type RefObject } from "react";
+type Position = { x: number; y: number };
+
+type PixelBlackHoleProps = {
+  open: boolean;
+  hovered: boolean;
+  position: Position;
+  staticMode: boolean;
+  positionApiRef?: RefObject<{
+    setIconPos: (x: number, y: number) => void;
+  } | null>;
+};
+
+export function PixelBlackHole({
+  open,
+  hovered,
+  position,
+  staticMode,
+  positionApiRef,
+}: PixelBlackHoleProps) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const labelRef = useRef<HTMLSpanElement>(null);
+  const stateRef = useRef({ open, hovered, position, staticMode });
+  const wakeRef = useRef<() => void>(() => {});
+  stateRef.current = { open, hovered, position, staticMode };
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const label = labelRef.current;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !label || !ctx) return;
+
+    const MAX_ORBIT = 75;
+    const S = MAX_ORBIT / 100;
+    const BASE = 1000;
+    const IDLE_COUNT = 800;
+    const IDLE_RATIO = IDLE_COUNT / BASE;
+    const TOTAL = 2000;
+    const LINE_W = 0.6;
+    const DEG = Math.PI / 180;
+    const NB = 48;
+    const LOCAL_HALF = MAX_ORBIT * 1.05 + 8;
+    const HOLE_EDGE = 38 * S;
+    const HOLE_SCALE = 1.25;
+    const ORBIT_K =
+      (MAX_ORBIT - HOLE_EDGE * HOLE_SCALE) / (MAX_ORBIT - HOLE_EDGE);
+    const FULL_HOLD = 40;
+    const ECO_GAP_RING = 40;
+    const ECO_ROT = 0.6;
+    const ECO_GAP_IDLE = 28;
+    const SETTLE_FRAMES = 30;
+    const ICON_HALF = 32 * S;
+
+    const ys = new Float64Array(TOTAL);
+    const px = new Float64Array(TOTAL);
+    const py = new Float64Array(TOTAL);
+    const orb = new Float64Array(TOTAL);
+    const hov = new Float64Array(TOTAL);
+    const expU = new Float64Array(TOTAL);
+    const expPos = new Float64Array(TOTAL);
+    const spd = new Float64Array(TOTAL);
+    const rot0 = new Float64Array(TOTAL);
+    const cand = new Uint8Array(TOTAL);
+    const sleep = new Uint8Array(TOTAL);
+    const baseOff = new Int32Array(NB + 1);
+    const extraOff = new Int32Array(NB + 1);
+    const styles = Array.from(
+      { length: NB },
+      (_, b) => `rgba(255,255,255,${(0.15 + (0.85 * b) / (NB - 1)).toFixed(3)})`,
+    );
+
+    let width = 0;
+    let height = 0;
+    let dpr = 1;
+    let iconX = 0;
+    let iconY = 0;
+    let maxRadius = 1;
+    let ready = false;
+    const startTime = performance.now();
+    let last = startTime;
+    let wasOpen = false;
+    let full = 0;
+    let raf = 0;
+    let isFull = false;
+    let cOx = 0;
+    let cOy = 0;
+    let settled = 0;
+    let paused = false;
+    let phase = 0;
+    let rotMul = 1;
+
+    const placeCanvas = () => {
+      cOx = Math.round(iconX - LOCAL_HALF);
+      cOy = Math.round(iconY - LOCAL_HALF);
+      canvas.style.left = `${cOx}px`;
+      canvas.style.top = `${cOy}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, -cOx * dpr, -cOy * dpr);
+    };
+
+    const sizeCanvas = (fullScreen: boolean) => {
+      isFull = fullScreen;
+      const canvasWidth = fullScreen ? width : LOCAL_HALF * 2;
+      const canvasHeight = fullScreen ? height : LOCAL_HALF * 2;
+      cOx = fullScreen ? 0 : Math.round(iconX - LOCAL_HALF);
+      cOy = fullScreen ? 0 : Math.round(iconY - LOCAL_HALF);
+      canvas.style.left = `${cOx}px`;
+      canvas.style.top = `${cOy}px`;
+      canvas.style.width = `${canvasWidth}px`;
+      canvas.style.height = `${canvasHeight}px`;
+      canvas.width = Math.ceil(canvasWidth * dpr);
+      canvas.height = Math.ceil(canvasHeight * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, -cOx * dpr, -cOy * dpr);
+    };
+
+    const createStars = () => {
+      const list: Array<{
+        orbital: number;
+        rot: number;
+        u: number;
+        speed: number;
+        b: number;
+      }> = [];
+
+      for (let n = 0; n < TOTAL; n += 1) {
+        const first = Math.random() * (MAX_ORBIT / 2) + 1;
+        const second = Math.random() * MAX_ORBIT + MAX_ORBIT / 2;
+        const orbital = (first + second) / 2;
+        const rot = (Math.floor(Math.random() * 360) + 1) * DEG;
+        const u = Math.pow(Math.random(), 1.8);
+        const speed = (Math.floor(Math.random() * 2.5) + 1.5) * DEG;
+        list.push({
+          orbital,
+          rot,
+          u,
+          speed,
+          b: Math.round((1 - u) * (NB - 1)),
+        });
+      }
+
+      const byBucket = (
+        a: (typeof list)[number],
+        b: (typeof list)[number],
+      ) => a.b - b.b;
+      const base = list.slice(0, BASE).sort(byBucket);
+      const extra = list.slice(BASE).sort(byBucket);
+      const all = base.concat(extra);
+
+      for (let i = 0; i < TOTAL; i += 1) {
+        const star = all[i];
+        const oa =
+          MAX_ORBIT - (MAX_ORBIT - star.orbital) * ORBIT_K;
+        orb[i] = oa;
+        ys[i] = oa;
+        hov[i] =
+          MAX_ORBIT / 2 +
+          Math.max(0, star.orbital - MAX_ORBIT * 0.7);
+        expU[i] = star.u;
+        spd[i] = star.speed;
+        rot0[i] = star.rot;
+        px[i] = iconX - Math.sin(star.rot) * oa;
+        py[i] = iconY + Math.cos(star.rot) * oa;
+      }
+
+      for (let i = 0; i < BASE; i += 1) {
+        const visible =
+          Math.floor((i + 1) * IDLE_RATIO) >
+          Math.floor(i * IDLE_RATIO);
+        cand[i] = visible ? 0 : 1;
+        sleep[i] = cand[i];
+      }
+
+      let p = 0;
+      for (let b = 0; b <= NB; b += 1) {
+        while (p < BASE && base[p].b < b) p += 1;
+        baseOff[b] = p;
+      }
+      p = 0;
+      for (let b = 0; b <= NB; b += 1) {
+        while (p < extra.length && extra[p].b < b) p += 1;
+        extraOff[b] = BASE + p;
+      }
+    };
+
+    const setIconPos = (x: number, y: number) => {
+      const dx = x - iconX;
+      const dy = y - iconY;
+      iconX = x;
+      iconY = y;
+      label.style.left = `${x - ICON_HALF}px`;
+      label.style.top = `${y - ICON_HALF}px`;
+      if (!ready || (dx === 0 && dy === 0)) return;
+      for (let i = 0; i < TOTAL; i += 1) {
+        px[i] += dx;
+        py[i] += dy;
+      }
+      if (!isFull) placeCanvas();
+      wakeRef.current();
+    };
+    if (positionApiRef) {
+      positionApiRef.current = { setIconPos };
+    }
+
+    const resize = () => {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      full = 0;
+      const current = stateRef.current;
+      setIconPos(
+        current.position.x + ICON_HALF,
+        current.position.y + ICON_HALF,
+      );
+      sizeCanvas(isFull);
+      maxRadius = Math.max(width, height) * 1.2;
+      if (!ready) {
+        createStars();
+        ready = true;
+      }
+      for (let i = 0; i < TOTAL; i += 1) {
+        expPos[i] = -expU[i] * maxRadius;
+      }
+      wakeRef.current();
+    };
+
+    const frame = (now: number) => {
+      raf = 0;
+      if (paused) return;
+
+      const current = stateRef.current;
+      const open = current.open && !current.staticMode;
+      const mode =
+        open ? 2 : current.staticMode || current.hovered ? 1 : 0;
+
+      if (settled >= SETTLE_FRAMES) {
+        const gap =
+          current.staticMode
+            ? ECO_GAP_RING
+            : mode === 0
+              ? ECO_GAP_IDLE
+              : 0;
+        if (gap && now - last < gap) {
+          raf = requestAnimationFrame(frame);
+          return;
+        }
+      }
+
+      const dt = Math.min(now - last, 70);
+      if (dt <= 0) {
+        raf = requestAnimationFrame(frame);
+        return;
+      }
+      last = now;
+      const f = dt / 16.667;
+
+      if (current.staticMode) full = 0;
+      const wantFull = open || full > 0;
+      if (wantFull !== isFull) sizeCanvas(wantFull);
+
+      if (open && !wasOpen) {
+        for (let i = 0; i < TOTAL; i += 1) {
+          ys[i] = 0;
+          px[i] = iconX;
+          py[i] = iconY;
+        }
+      }
+      wasOpen = open;
+
+      ctx.globalCompositeOperation = "destination-out";
+      ctx.fillStyle = `rgba(0,0,0,${(1 - Math.pow(0.75, f)).toFixed(3)})`;
+      if (full > 0) {
+        ctx.fillRect(0, 0, width, height);
+        full -= 1;
+        if (full === 0) ctx.clearRect(0, 0, width, height);
+      } else {
+        ctx.fillRect(
+          iconX - LOCAL_HALF,
+          iconY - LOCAL_HALF,
+          LOCAL_HALF * 2,
+          LOCAL_HALF * 2,
+        );
+      }
+
+      ctx.globalCompositeOperation = "lighter";
+      ctx.lineWidth = LINE_W;
+      const kIdle = 1 - Math.pow(0.92, f);
+      const kOpen = 1 - Math.pow(0.95, f);
+      const kCol = 1 - Math.pow(0.8, f);
+      const push = 2.5 * S * f;
+      const rotTarget =
+        open
+          ? 0.5
+          : current.staticMode && settled >= SETTLE_FRAMES
+            ? ECO_ROT
+            : 1;
+      rotMul += (rotTarget - rotMul) * (1 - Math.pow(0.97, f));
+      phase += (dt / 50) * rotMul;
+      const passes = open ? 2 : 1;
+      let maxY = 0;
+      let maxMove = 0;
+
+      for (let b = 0; b < NB; b += 1) {
+        ctx.strokeStyle = styles[b];
+        ctx.beginPath();
+
+        for (let pass = 0; pass < passes; pass += 1) {
+          const from = pass ? extraOff[b] : baseOff[b];
+          const to = pass ? extraOff[b + 1] : baseOff[b + 1];
+
+          for (let i = from; i < to; i += 1) {
+            if (cand[i] && sleep[i]) {
+              if (mode === 0) continue;
+              sleep[i] = 0;
+              if (mode === 1) {
+                const a0 = rot0[i] + phase * spd[i];
+                ys[i] = orb[i];
+                px[i] = iconX - Math.sin(a0) * orb[i];
+                py[i] = iconY + Math.cos(a0) * orb[i];
+              }
+            }
+
+            const y0 = ys[i];
+            let y = y0;
+            if (mode === 2) {
+              y += (expPos[i] - y) * kOpen;
+            } else if (mode === 1) {
+              const hp = hov[i];
+              if (y > hp) y += (hp - y) * kCol;
+              if (y < hp - 4 * S) y += push;
+            } else {
+              y += (orb[i] - y) * kIdle;
+            }
+            ys[i] = y;
+            const mv = y > y0 ? y - y0 : y0 - y;
+            if (mv > maxMove) maxMove = mv;
+            const ay = y < 0 ? -y : y;
+            if (ay > maxY) maxY = ay;
+
+            const a = rot0[i] + phase * spd[i];
+            const x = iconX - Math.sin(a) * y;
+            const yy = iconY + Math.cos(a) * y;
+            const ox = px[i];
+            const oy = py[i];
+            const dx = x - ox;
+            const dy = yy - oy;
+            if (dx * dx + dy * dy >= 0.25) {
+              ctx.moveTo(ox, oy);
+              ctx.lineTo(x, yy);
+            }
+            px[i] = x;
+            py[i] = yy;
+            if (
+              cand[i] &&
+              mode === 0 &&
+              Math.abs(y - orb[i]) < 1.5 * S
+            ) {
+              sleep[i] = 1;
+            }
+          }
+        }
+        ctx.stroke();
+      }
+
+      if (open || maxY > LOCAL_HALF - 4 * S) full = FULL_HOLD;
+      if (full === 0 && maxMove < 0.02) settled += 1;
+      else settled = 0;
+
+      raf = requestAnimationFrame(frame);
+    };
+
+    const wake = () => {
+      settled = 0;
+      if (paused) return;
+      if (!raf) {
+        last = performance.now();
+        raf = requestAnimationFrame(frame);
+      }
+    };
+    wakeRef.current = wake;
+
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        paused = false;
+        wake();
+      } else {
+        paused = true;
+        cancelAnimationFrame(raf);
+        raf = 0;
+      }
+    };
+
+    const handleResize = () => {
+      resize();
+    };
+
+    resize();
+    wake();
+    document.addEventListener("visibilitychange", handleVisibility);
+    window.addEventListener("resize", handleResize);
+    window.addEventListener("orientationchange", handleResize);
+
+    return () => {
+      cancelAnimationFrame(raf);
+      document.removeEventListener("visibilitychange", handleVisibility);
+      window.removeEventListener("resize", handleResize);
+      window.removeEventListener("orientationchange", handleResize);
+    };
+  }, []);
+
+  useEffect(() => {
+    positionApiRef?.current?.setIconPos(
+      position.x + 24,
+      position.y + 24,
+    );
+  }, [position.x, position.y]);
+
+  useEffect(() => {
+    wakeRef.current();
+  }, [open, staticMode]);
+
+  useEffect(() => {
+    if (!staticMode) wakeRef.current();
+  }, [hovered]);
+
+  const labelVisible = staticMode || (!open && hovered);
+  const labelColor = staticMode ? (hovered ? "#ddd" : "#666") : "#ddd";
+
+  return (
+    <>
+      <canvas
+        ref={canvasRef}
+        data-star-mode={staticMode ? "static" : "orbit"}
+        aria-hidden="true"
+        style={{
+          position: "fixed",
+          left: 0,
+          top: 0,
+          pointerEvents: "none",
+          zIndex: 160,
+        }}
+      />
+      <span
+        ref={labelRef}
+        aria-hidden="true"
+        style={{
+          position: "fixed",
+          left: position.x,
+          top: position.y,
+          width: 48,
+          height: 48,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 4.706,
+          pointerEvents: "none",
+          userSelect: "none",
+          whiteSpace: "nowrap",
+          fontFamily: 'Georgia, "Times New Roman", serif',
+          fontSize: 7.059,
+          lineHeight: 1,
+          color: labelColor,
+          opacity: labelVisible ? 1 : 0,
+          transition: "opacity 500ms, color 500ms",
+          zIndex: 161,
+        }}
+      >
+        <span
+          style={{ width: 6.275, height: 1, background: "currentColor" }}
+        />
+        PIXEL
+        <span
+          style={{ width: 6.275, height: 1, background: "currentColor" }}
+        />
+      </span>
+    </>
+  );
+}
