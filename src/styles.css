@@ -713,10 +713,6 @@ html.dark {
 }
 
 @media (max-width: 639px) {
-  .fixed-surface {
-    backdrop-filter: none;
-  }
-
   .settings-page {
     padding-bottom: 1rem;
   }

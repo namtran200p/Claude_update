@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import { useUiStore } from "@/lib/ui-store";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
+const DRAGON_PARTS = 39;
 const SIZE_OPTIONS = [
   { label: "½", value: 0.5 },
   { label: "⅓", value: 1 / 3 },
@@ -64,21 +65,18 @@ function PetScene({
     if (!svg || !active) return;
 
     const parts: PetPart[] = [];
-    const compact = window.matchMedia("(max-width: 639px), (pointer: coarse)").matches;
-    const partCount = compact ? 3 : 4;
     const bounds = svg.getBoundingClientRect();
     let width = Math.max(1, bounds.width);
     let height = Math.max(1, bounds.height);
     const point = { x: width / 2, y: height / 2 };
     const head = { ...point };
     let frame = 0;
-    let lastFrameAt = 0;
     let frm = Math.random();
     let rad = 0;
     let running = true;
     let mouseFollow = false;
 
-    const partMul = Array.from({ length: partCount }, () => 1);
+    const partMul = Array.from({ length: DRAGON_PARTS }, () => 1);
     let trick: Trick = "wander";
     let trickUntil = 0;
     let growPhase: "goto" | "pass" = "goto";
@@ -89,10 +87,8 @@ function PetScene({
     const gate = { x: 0, y: 0, dx: 1, dy: 0, from: 1, to: 1, armed: false };
     const headTarget = { x: width / 2, y: height / 2 };
 
-    for (let i = 1; i <= partCount; i++) {
+    for (let i = 1; i <= DRAGON_PARTS; i++) {
       const elem = document.createElementNS(SVG_NS, "use");
-      elem.style.willChange = "transform";
-      elem.style.contain = "layout paint";
       const symbol =
         i === 1 ? "Cabeza" : i === 8 || i === 14 ? "Aletas" : "Espina";
       elem.setAttribute("href", `/dragon.svg#${symbol}`);
@@ -308,9 +304,6 @@ function PetScene({
         return;
       }
       frame = window.requestAnimationFrame(run);
-      const now = performance.now();
-      if (now - lastFrameAt < 1000 / 15) return;
-      lastFrameAt = now;
       const scaleFactor = home ? 0.2 : size;
       const box = playBox(width, height);
 
@@ -404,12 +397,7 @@ function PetScene({
       }
       aria-hidden="true"
       focusable="false"
-      style={{
-        display: active ? "block" : "none",
-        contain: "strict",
-        transform: "translateZ(0)",
-        willChange: "transform",
-      }}
+      style={{ display: active ? "block" : "none" }}
     />
   );
 }
