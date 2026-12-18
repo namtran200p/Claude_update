@@ -76,6 +76,7 @@ export function ProfilePage() {
   const [seasonMenuOpen, setSeasonMenuOpen] = useState(false);
   const [coverExpanded, setCoverExpanded] = useState(false);
   const [petExpanded, setPetExpanded] = useState(false);
+  const dragonAtHome = useUiStore((state) => state.dragonAtHome);
   const dragonFacingUp = useUiStore((state) => state.dragonFacingUp);
   const setDragonFacingUp = useUiStore((state) => state.setDragonFacingUp);
 
@@ -491,7 +492,7 @@ export function ProfilePage() {
 
           <Card
             data-pet-home=""
-            className={`profile-card relative lg:col-span-12 flex h-auto min-h-40 flex-col overflow-hidden border-border bg-card p-4 shadow-(--shadow-card) ${petExpanded ? "min-h-[50dvh]" : ""}`}
+            className={`profile-card relative lg:col-span-12 flex h-auto min-h-40 flex-col overflow-hidden border-border bg-card p-4 shadow-(--shadow-card) ${petExpanded ? "min-h-[50dvh]" : ""} ${dragonAtHome ? "touch-none" : ""}`}
           >
             <div className="relative z-10 flex items-center justify-between">
               <div className="flex items-center gap-2">
