@@ -10,7 +10,9 @@ Trạng thái:
 - Bước 1, 2, 3, 4: ĐÃ XONG (nhánh `optimize/step-1-4`)
 - Bước 5: ĐÃ XONG (nhánh `optimize/step-5`, tách từ `optimize/step-1-4`)
 - Bước 6: ĐÃ XONG (nhánh `optimize/step-6`, tách từ `optimize/step-5`)
-- Bước 7 đến 16: CHƯA LÀM
+- Bước 7: BỎ QUA (chủ dự án chọn phương án A, giữ nguyên hành vi: màn đăng nhập vẫn hiện lúc chờ kiểm tra đăng nhập)
+- Bước 8: ĐÃ XONG (nhánh `optimize/step-8`, tách từ `optimize/step-6`)
+- Bước 9 đến 16: CHƯA LÀM
 
 ---
 
@@ -56,7 +58,11 @@ Quy tắc bắt buộc: chỉ tối ưu, GIỮ NGUYÊN đầu ra và hành vi (s
 Hãy làm BƯỚC 6: thư viện Recharts chỉ được dùng ở src/components/NavCapitalChart.tsx và BrokerPieChart.tsx nhưng đang nằm trong một file JS ~354 KB (chunk HoldingsTable) tải cùng trang. Chuyển hai biểu đồ này sang lazy-load, có khung chờ (skeleton) cùng kích thước để không bị giật bố cục. Biểu đồ phải hiển thị y hệt như cũ. Đo lại bundle trước/sau và báo tôi.
 ```
 
-## BƯỚC 7: Tách màn đăng nhập, chỉ tải 1 ảnh nền. CHƯA LÀM (ước tính: nhỏ)
+## BƯỚC 7: Tách màn đăng nhập, chỉ tải 1 ảnh nền. BỎ QUA
+
+Đã kiểm tra: màn đăng nhập vốn chỉ tải đúng 1 ảnh nền (ảnh khác chỉ tải khi mở menu đổi mùa) và file LoginScreen chỉ ~3,6 KB gzip, đã tách riêng. `AppShell` dùng LoginScreen làm màn chờ lúc kiểm tra đăng nhập (`isPending`), nên lazy-load gần như không tiết kiệm. Chủ dự án chọn giữ nguyên (phương án A). Nếu sau này muốn bỏ màn đăng nhập nháy lên khi F5 và tiết kiệm 1 ảnh ~65 KB cho người đã đăng nhập thì thay màn chờ bằng khung trống (phương án B, có thay đổi nhìn thấy được).
+
+(Khối lệnh gốc giữ lại bên dưới để tham khảo.)
 
 ```
 Dự án: https://github.com/namtran200p/Claude_update (Portfolio Manager, TanStack Start + React). Đọc docs/KE_HOACH_TOI_UU.md ở repo để biết mốc đo và các bước đã làm.
@@ -66,7 +72,11 @@ Quy tắc bắt buộc: chỉ tối ưu, GIỮ NGUYÊN đầu ra và hành vi. C
 Hãy làm BƯỚC 7: LoginScreen đang được AppShell import sẵn dù người đã đăng nhập không cần, và có 8 ảnh nền mùa/ngày-đêm (public/login/*.webp). Hãy tách LoginScreen ra để chỉ tải khi chưa đăng nhập, và đảm bảo chỉ tải đúng 1 ảnh phù hợp mùa/ngày-đêm hiện tại (có thể preload ảnh đó). Giao diện màn đăng nhập và hiệu ứng đổi mùa/giao diện phải y hệt như cũ.
 ```
 
-## BƯỚC 8: Tự host font. CHƯA LÀM (ước tính: nhỏ)
+## BƯỚC 8: Tự host font. ĐÃ XONG
+
+Đã tải 14 file font woff2 (Be Vietnam Pro 400/500/600/700 và IBM Plex Sans 400/500/600, mỗi loại bộ Latin và bộ tiếng Việt, cùng `unicode-range` như Google, tổng ~232 KB nhưng trình duyệt chỉ tải file nào trang dùng) vào `public/fonts/`, khai báo `@font-face` với `font-display: swap` ở đầu `src/styles.css`, preload 2 file chính (Be Vietnam Pro 400 Latin và tiếng Việt, ~33 KB) ở `src/routes/__root.tsx`, và bỏ 3 dòng Google Fonts (2 preconnect và 1 stylesheet). `--font-mono` thực chất là IBM Plex Sans (không phải font monospace thật), giữ nguyên. Không còn request nào tới fonts.googleapis.com / fonts.gstatic.com. Bộ latin-ext không đưa vào theo yêu cầu. JS không đổi, CSS 104.305 byte. typecheck, lint sạch, test vẫn 172/176. Chưa thử trên trình duyệt thật: cần tự xem chữ (nhất là dấu tiếng Việt, số trong bảng) và tab Network không còn gọi Google Fonts.
+
+(Khối lệnh gốc giữ lại bên dưới để tham khảo.)
 
 ```
 Dự án: https://github.com/namtran200p/Claude_update (Portfolio Manager, TanStack Start + React). Đọc docs/KE_HOACH_TOI_UU.md ở repo để biết mốc đo và các bước đã làm.
