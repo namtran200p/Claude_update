@@ -132,4 +132,4 @@ Sổ cái dùng chung cho mọi tài khoản đã đăng nhập. Không seed d�
 
 ## Spec
 
-Xem [attachments/PORTFOLIO_SPEC_new.md](attachments/PORTFOLIO_SPEC_new.md) (v3.0).
+Xem [attachments/PORTFOLIO_SPEC_new.md](attachments/PORTFOLIO_SPEC_new.md) (v3.0). Bản v3.1 (chưa khớp hết code) và sơ đồ cấu trúc nằm trong [docs/](docs/).

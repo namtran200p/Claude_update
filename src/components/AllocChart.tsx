@@ -12,16 +12,6 @@ const COLORS: Record<string, string> = {
   SSI: "var(--app-chart-bank)",
 };
 
-function compactMoney(vnd: number, currency: "VND" | "USD", usdVnd: number): string {
-  const n = currency === "USD" ? (usdVnd > 0 ? vnd / usdVnd : 0) : vnd;
-  const abs = Math.abs(n);
-  const suffix = currency === "USD" ? "$" : "₫";
-  if (abs >= 1e12) return `${(n / 1e12).toLocaleString("vi-VN", { maximumFractionDigits: 2 })} nghìn tỷ ${suffix}`;
-  if (abs >= 1e9) return `${(n / 1e9).toLocaleString("vi-VN", { maximumFractionDigits: 2 })} tỷ ${suffix}`;
-  if (abs >= 1e6) return `${(n / 1e6).toLocaleString("vi-VN", { maximumFractionDigits: 2 })} tr ${suffix}`;
-  return displayMoney(vnd, currency, usdVnd);
-}
-
 export function AllocChart({
   data,
   usdVnd,

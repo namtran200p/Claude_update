@@ -1,4 +1,3 @@
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardDesc, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -548,7 +547,6 @@ export function CalendarPage() {
               )}
 
               {upcomingGroups.map((group) => {
-                const first = group.items[0];
                 const isTodayOccur = group.date === today;
                 return (
                   <li key={group.date} className="relative pb-3 pl-6">

@@ -4,7 +4,7 @@ Trình duyệt > src/routes > src/components/pages > src/lib/api > "src/engine R
 
 Thư mục chính:
 textgrok/
-├── PORTFOLIO_SPEC_new.md          spec v3.1 (mới, chưa khớp hết code)
+├── docs/PORTFOLIO_SPEC_v3.1.md    spec v3.1 (mới, chưa khớp hết code)
 ├── attachments/PORTFOLIO_SPEC_new.md   spec v3.0 (README đang trỏ)
 ├── package.json                   npm scripts, dependencies
 ├── vite.config.ts                 dev server

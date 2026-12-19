@@ -36,7 +36,6 @@ function buildBankHistory(deposits: BankDeposit[], updates: BankRateUpdate[], as
     let principal = d.principal;
     let periodStart = d.startDate;
     let period = 0;
-    const stop = d.status === "REDEEMED" && d.redeemedAt ? d.redeemedAt : asOf;
 
     while (period < 600) {
       const maturity = addTermMonths(periodStart, d.termMonths);
