@@ -99,6 +99,15 @@ export function PixelBlackHole({
     let width = 0;
     let height = 0;
     let dpr = 1;
+    // Độ nét đang dùng cho canvas hiện tại (canvas toàn màn hình có thể bị hạ khi máy chạy chậm).
+    let curDpr = 1;
+    let fullCap = 2;
+    let refresh = Number.POSITIVE_INFINITY;
+    let emaDt = 16.7;
+    let slowFrames = 0;
+    let lastCapChange = 0;
+    // Hẹn giờ ngủ giữa hai khung hình khi lỗ đen đứng yên (thay vì gọi lại mỗi nhịp màn hình).
+    let timer = 0;
     let iconX = 0;
     let iconY = 0;
     let maxRadius = 1;
@@ -121,11 +130,12 @@ export function PixelBlackHole({
       cOy = Math.round(iconY - LOCAL_HALF);
       canvas.style.left = `${cOx}px`;
       canvas.style.top = `${cOy}px`;
-      ctx.setTransform(dpr, 0, 0, dpr, -cOx * dpr, -cOy * dpr);
+      ctx.setTransform(curDpr, 0, 0, curDpr, -cOx * curDpr, -cOy * curDpr);
     };
 
     const sizeCanvas = (fullScreen: boolean) => {
       isFull = fullScreen;
+      curDpr = fullScreen ? Math.min(dpr, fullCap) : dpr;
       const canvasWidth = fullScreen ? width : LOCAL_HALF * 2;
       const canvasHeight = fullScreen ? height : LOCAL_HALF * 2;
       cOx = fullScreen ? 0 : Math.round(iconX - LOCAL_HALF);
@@ -134,9 +144,27 @@ export function PixelBlackHole({
       canvas.style.top = `${cOy}px`;
       canvas.style.width = `${canvasWidth}px`;
       canvas.style.height = `${canvasHeight}px`;
-      canvas.width = Math.ceil(canvasWidth * dpr);
-      canvas.height = Math.ceil(canvasHeight * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, -cOx * dpr, -cOy * dpr);
+      canvas.width = Math.ceil(canvasWidth * curDpr);
+      canvas.height = Math.ceil(canvasHeight * curDpr);
+      ctx.setTransform(curDpr, 0, 0, curDpr, -cOx * curDpr, -cOy * curDpr);
+    };
+
+    // Khi mở toàn màn hình mà máy chạy chậm kéo dài, hạ dần độ nét (2 -> 1.5 -> 1).
+    // Máy bình thường không bao giờ chạm tới đây nên hình ảnh giữ nguyên.
+    const watchQuality = (rawDt: number, now: number) => {
+      if (rawDt < 5 || rawDt > 100) return;
+      if (rawDt < refresh) refresh = rawDt;
+      emaDt += (rawDt - emaDt) * 0.1;
+      slowFrames = emaDt > Math.max(26, refresh * 1.4) ? slowFrames + 1 : 0;
+      if (slowFrames > 60 && now - lastCapChange > 1500) {
+        slowFrames = 0;
+        emaDt = 16.7;
+        lastCapChange = now;
+        if (fullCap > 1) {
+          fullCap = fullCap > 1.5 ? 1.5 : 1;
+          if (Math.min(dpr, fullCap) < curDpr) sizeCanvas(true);
+        }
+      }
     };
 
     const createStars = () => {
@@ -251,6 +279,10 @@ export function PixelBlackHole({
 
     const frame = (now: number) => {
       raf = 0;
+      if (timer) {
+        window.clearTimeout(timer);
+        timer = 0;
+      }
       if (paused) return;
 
       const current = stateRef.current;
@@ -276,12 +308,15 @@ export function PixelBlackHole({
         raf = requestAnimationFrame(frame);
         return;
       }
+      const rawDt = now - last;
       last = now;
       const f = dt / 16.667;
 
       if (current.staticMode) full = 0;
       const wantFull = open || full > 0;
       if (wantFull !== isFull) sizeCanvas(wantFull);
+      if (open && isFull) watchQuality(rawDt, now);
+      else slowFrames = 0;
 
       if (open && !wasOpen) {
         for (let i = 0; i < TOTAL; i += 1) {
@@ -391,12 +426,35 @@ export function PixelBlackHole({
       if (full === 0 && maxMove < 0.02) settled += 1;
       else settled = 0;
 
-      raf = requestAnimationFrame(frame);
+      // Đứng yên: khung hình kế tiếp chỉ cần chạy sau ECO_GAP, nên ngủ bằng hẹn giờ
+      // (trừ 8ms để vẫn rơi vào đúng nhịp màn hình như trước) thay vì gọi lại mỗi nhịp.
+      const nextGap =
+        settled >= SETTLE_FRAMES
+          ? current.staticMode
+            ? ECO_GAP_RING
+            : mode === 0
+              ? ECO_GAP_IDLE
+              : 0
+          : 0;
+      if (nextGap > 12) {
+        timer = window.setTimeout(() => {
+          timer = 0;
+          if (!paused && !raf) raf = requestAnimationFrame(frame);
+        }, nextGap - 8);
+      } else {
+        raf = requestAnimationFrame(frame);
+      }
     };
 
     const wake = () => {
       settled = 0;
       if (paused) return;
+      if (timer) {
+        window.clearTimeout(timer);
+        timer = 0;
+        raf = requestAnimationFrame(frame);
+        return;
+      }
       if (!raf) {
         last = performance.now();
         raf = requestAnimationFrame(frame);
@@ -421,6 +479,10 @@ export function PixelBlackHole({
         paused = true;
         cancelAnimationFrame(raf);
         raf = 0;
+        if (timer) {
+          window.clearTimeout(timer);
+          timer = 0;
+        }
       }
     };
 
@@ -436,6 +498,10 @@ export function PixelBlackHole({
 
     return () => {
       cancelAnimationFrame(raf);
+      if (timer) {
+        window.clearTimeout(timer);
+        timer = 0;
+      }
       setThemeRef.current = () => {};
       if (window.setStarTheme === setStarTheme) {
         delete window.setStarTheme;

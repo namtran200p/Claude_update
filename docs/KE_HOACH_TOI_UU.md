@@ -12,7 +12,8 @@ Trạng thái:
 - Bước 6: ĐÃ XONG (nhánh `optimize/step-6`, tách từ `optimize/step-5`)
 - Bước 7: BỎ QUA (chủ dự án chọn phương án A, giữ nguyên hành vi: màn đăng nhập vẫn hiện lúc chờ kiểm tra đăng nhập)
 - Bước 8: ĐÃ XONG (nhánh `optimize/step-8`, tách từ `optimize/step-6`)
-- Bước 9 đến 16: CHƯA LÀM
+- Bước 9: ĐÃ XONG, làm phần lỗ đen (nhánh `optimize/step-9`, tách từ `optimize/step-8`)
+- Bước 10 đến 16: CHƯA LÀM
 
 ---
 
@@ -86,7 +87,11 @@ Quy tắc bắt buộc: chỉ tối ưu, GIỮ NGUYÊN đầu ra và hành vi. C
 Hãy làm BƯỚC 8: src/routes/__root.tsx đang tải font Be Vietnam Pro và IBM Plex Sans từ Google Fonts (chặn việc hiển thị trang cho đến khi tải xong). Hãy tự host các font này trong public/ (chỉ giữ bộ ký tự Latin và tiếng Việt, đúng các độ đậm đang dùng: Be Vietnam Pro 400/500/600/700, IBM Plex Sans 400/500/600), dùng font-display: swap, preload font chính, và bỏ link Google Fonts. Chữ phải hiển thị y hệt như cũ (kể cả dấu tiếng Việt). Kiểm tra cả font monospace nếu có dùng.
 ```
 
-## BƯỚC 9: Animation mượt hơn (Dragon, BlackHole). CHƯA LÀM (ước tính: vừa)
+## BƯỚC 9: Animation mượt hơn (Dragon, BlackHole). ĐÃ XONG (phạm vi thu hẹp)
+
+Đã kiểm tra code: rồng (`InteractiveDragon`) và lỗ đen (`PixelBlackHole`) vốn đã tạm dừng khi tab ẩn, không gọi setState mỗi khung hình, dọn vòng lặp khi tháo; rồng vẽ bằng SVG (không có canvas nên không có độ phân giải) và đã tự giảm khung hình khi máy chậm. Nên Bước 9 chỉ làm 2 việc ở lỗ đen: (1) khi mở toàn màn hình mà máy chạy chậm kéo dài (khoảng 60 khung liên tiếp dưới ~38 khung/giây) thì tự hạ độ nét canvas 2 → 1,5 → 1 (máy bình thường không bị ảnh hưởng; đã hạ thì giữ đến khi tải lại trang; canvas nhỏ lúc đứng yên không đổi); (2) khi đứng yên (chế độ tiết kiệm) dùng hẹn giờ thay vì gọi lại mỗi nhịp màn hình, tốc độ vẽ giữ nguyên (đã mô phỏng: số lần vẽ y hệt bản cũ; số lần gọi rAF giảm một nửa nhưng cộng thêm số lần hẹn giờ nên tổng số lần đánh thức gần như không đổi, lợi ích nhỏ). Chủ dự án quyết định KHÔNG đổi hành vi theo công tắc `prefers-reduced-motion` (để nguyên như cũ, mục 3 phương án X) và bỏ qua việc gỡ listener toàn cục của rồng (mục 4). typecheck, lint sạch, test vẫn 172/176; JS bundle không đổi đáng kể. Chưa thử trên trình duyệt thật: cần tự xem lỗ đen khi đứng yên, di chuột lên, mở toàn màn hình, đóng lại.
+
+(Khối lệnh gốc giữ lại bên dưới để tham khảo.)
 
 ```
 Dự án: https://github.com/namtran200p/Claude_update (Portfolio Manager, TanStack Start + React). Đọc docs/KE_HOACH_TOI_UU.md ở repo để biết mốc đo và các bước đã làm.
