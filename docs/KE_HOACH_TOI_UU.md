@@ -9,7 +9,8 @@ Mốc đo ban đầu (trước khi tối ưu): JS phía trình duyệt 1.435.144
 Trạng thái:
 - Bước 1, 2, 3, 4: ĐÃ XONG (nhánh `optimize/step-1-4`)
 - Bước 5: ĐÃ XONG (nhánh `optimize/step-5`, tách từ `optimize/step-1-4`)
-- Bước 6 đến 16: CHƯA LÀM
+- Bước 6: ĐÃ XONG (nhánh `optimize/step-6`, tách từ `optimize/step-5`)
+- Bước 7 đến 16: CHƯA LÀM
 
 ---
 
@@ -39,7 +40,13 @@ Kết quả đo JS tải lúc mở trang lần đầu (gzip): Dashboard 381.342 
 
 Cách đo để so sánh về sau: đọc danh sách `preloads` của các route `__root__`, `/_app` và route cần đo trong file `_tanstack-start-manifest_v-*.mjs` của thư mục build `.vercel/output/functions/__server.func`, rồi cộng kích thước các file đó trong `.vercel/output/static`.
 
-## BƯỚC 6: Lazy-load Recharts. CHƯA LÀM (ước tính: nhỏ)
+## BƯỚC 6: Lazy-load Recharts. ĐÃ XONG
+
+Đã tách phần vẽ của hai biểu đồ ra `NavCapitalChartCanvas.tsx` và `BrokerPieChartCanvas.tsx` (chứa toàn bộ code Recharts, giữ nguyên từng thuộc tính), `NavCapitalChart.tsx` và `BrokerPieChart.tsx` tải chúng trễ bằng `lazy` + `Suspense`, có khung chờ (Skeleton) cùng kích thước (260px cao cho NAV; 176x176 tròn cho biểu đồ tròn). Phần tính số liệu, chú thích, nhãn giữa vòng tròn giữ nguyên ở file chính nên hiện ngay.
+
+Kết quả đo JS tải lúc mở trang lần đầu (gzip): Dashboard 343.479 giảm còn 241.510 (-30%), Stock 239.146 giảm còn 232.351 (-3%), Crypto/ETF/DCDS 239.145 giảm còn 232.351, Login không đổi (~170.5K). Chunk HoldingsTable từ ~354 KB còn ~8 KB; Recharts (~346 KB) giờ là chunk riêng, chỉ tải khi biểu đồ cần vẽ. typecheck, lint sạch, test vẫn 172/176. Chưa thử được trên trình duyệt thật: cần tự mở Dashboard (biểu đồ NAV) và trang Stock tab ALL (2 biểu đồ tròn VPS/SSI) để xem.
+
+(Phần dưới là khối lệnh gốc của bước 6, giữ lại để tham khảo.)
 
 ```
 Dự án: https://github.com/namtran200p/Claude_update (Portfolio Manager, TanStack Start + React). Đọc docs/KE_HOACH_TOI_UU.md ở repo để biết mốc đo và các bước đã làm.

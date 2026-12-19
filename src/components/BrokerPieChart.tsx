@@ -1,6 +1,10 @@
-import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { Skeleton } from "@/components/ui/skeleton";
 import { displayMoney } from "@/lib/display";
 import { useUiStore } from "@/lib/ui-store";
+
+// Recharts khá nặng nên chỉ tải khi biểu đồ thật sự cần vẽ.
+const BrokerPieChartCanvas = lazy(() => import("./BrokerPieChartCanvas"));
 
 const COLORS: Record<string, string> = {
   VPS: "var(--app-chart-stock)",
@@ -19,6 +23,9 @@ export function BrokerPieChart({
   const currency = useUiStore((s) => s.currency);
   const total = data.reduce((s, d) => s + Math.max(0, d.value), 0);
   const slices = data.filter((d) => d.value > 0);
+  // Chỉ vẽ biểu đồ sau khi trang đã chạy trên trình duyệt: server và lần vẽ đầu luôn giống nhau (khung chờ).
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
 
   if (total <= 0) {
     return (
@@ -29,42 +36,13 @@ export function BrokerPieChart({
   return (
     <div className="flex flex-col items-center gap-8 sm:flex-row sm:items-center">
       <div className="relative h-44 w-44 shrink-0">
-        <ResponsiveContainer width="100%" height="100%">
-          <PieChart>
-            <Pie
-              data={slices}
-              dataKey="value"
-              nameKey="label"
-              cx="50%"
-              cy="50%"
-              innerRadius={52}
-              outerRadius={78}
-              paddingAngle={slices.length > 1 ? 3 : 0}
-              stroke="var(--app-surface)"
-              strokeWidth={3}
-            >
-              {slices.map((r) => (
-                <Cell key={r.key} fill={COLORS[r.key] ?? "var(--app-navy)"} />
-              ))}
-            </Pie>
-            <Tooltip
-              wrapperStyle={{ zIndex: 30 }}
-              content={({ active, payload }) => {
-                if (!active || !payload?.length) return null;
-                const p = payload[0].payload as { label: string; value: number; pct: number };
-                return (
-                                    <div className="rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground shadow-lg">
-                    <p className="font-semibold">{p.label}</p>
-                    <p className="mt-1 font-mono text-sm font-medium tabular-nums">
-                      {displayMoney(p.value, currency, usdVnd)}
-                    </p>
-                    <p className="mt-0.5 text-xs font-medium text-foreground">{p.pct.toFixed(1)}%</p>
-                  </div>
-                );
-              }}
-            />
-          </PieChart>
-        </ResponsiveContainer>
+        {mounted ? (
+          <Suspense fallback={<Skeleton className="h-full w-full rounded-full" />}>
+            <BrokerPieChartCanvas slices={slices} usdVnd={usdVnd} />
+          </Suspense>
+        ) : (
+          <Skeleton className="h-full w-full rounded-full" />
+        )}
         <div className="pointer-events-none absolute inset-0 z-0 grid place-items-center">
           <div className="max-w-[5.75rem] px-1 text-center">
             <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{centerLabel}</p>
