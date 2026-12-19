@@ -425,6 +425,7 @@ export function PixelAssistant({
   const iconPositionApi = useRef<{
     setIconPos: (x: number, y: number) => void;
   } | null>(null);
+  const previousViewportHeight = useRef(0);
   useEffect(() => {
     const normalized = normalizePanelSize(assistantPanelSize);
     targetPanelSize.current = normalized;
@@ -612,14 +613,28 @@ export function PixelAssistant({
 
   useEffect(() => {
     const resize = () => {
-      setViewport({ width: window.innerWidth, height: window.innerHeight });
+      const nextWidth = window.innerWidth;
+      const nextHeight = window.innerHeight;
+      const previousHeight = previousViewportHeight.current;
+      previousViewportHeight.current = nextHeight;
+      setViewport({ width: nextWidth, height: nextHeight });
       setPosition((current) => {
         if (current.x === 0 && current.y === 0) {
-          return { x: window.innerWidth - BUTTON_SIZE - 20, y: window.innerHeight - BUTTON_SIZE - 24 };
+          return { x: nextWidth - BUTTON_SIZE - 20, y: nextHeight - BUTTON_SIZE - 24 };
         }
+        const defaultBottom = previousHeight - BUTTON_SIZE - 24;
+        const draggedBottom = previousHeight - BUTTON_SIZE - 12;
+        const atDefaultBottom =
+          previousHeight > 0 && Math.abs(current.y - defaultBottom) <= 2;
+        const atDraggedBottom =
+          previousHeight > 0 && Math.abs(current.y - draggedBottom) <= 2;
         return {
-          x: Math.min(Math.max(current.x, -BUTTON_SIZE / 2), window.innerWidth - BUTTON_SIZE / 2),
-          y: Math.min(Math.max(current.y, 12), window.innerHeight - BUTTON_SIZE - 12),
+          x: Math.min(Math.max(current.x, -BUTTON_SIZE / 2), nextWidth - BUTTON_SIZE / 2),
+          y: atDefaultBottom
+            ? nextHeight - BUTTON_SIZE - 24
+            : atDraggedBottom
+              ? nextHeight - BUTTON_SIZE - 12
+              : Math.min(Math.max(current.y, 12), nextHeight - BUTTON_SIZE - 12),
         };
       });
     };

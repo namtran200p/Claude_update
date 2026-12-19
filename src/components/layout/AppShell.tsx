@@ -12,6 +12,7 @@ import {
   LogOut,
   Menu,
   Moon,
+  MoreVertical,
   NotebookPen,
   PieChart,
   RefreshCw,
@@ -20,7 +21,7 @@ import {
   Wallet,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { RedirectToSignIn } from "@/lib/auth/gates";
 import { signOut } from "@/lib/auth/client";
@@ -82,6 +83,7 @@ export function AppShell() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const [mobile, setMobile] = useState(false);
   const [isPhone, setIsPhone] = useState(false);
+  const [headerActionsOpen, setHeaderActionsOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
   const [pixelOpen, setPixelOpen] = useState(false);
   const theme = useUiStore((s) => s.theme);
@@ -91,6 +93,7 @@ export function AppShell() {
   const toggleCurrency = useUiStore((s) => s.toggleCurrency);
   const qc = useQueryClient();
   const { data: portfolio, refetch: refetchPortfolio } = usePortfolio();
+  const headerActionsRef = useRef<HTMLDivElement>(null);
 
   const lastPriceAt = useMemo(() => {
     const times = (portfolio?.ledger.assets ?? [])
@@ -124,6 +127,27 @@ export function AppShell() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
+
+  useEffect(() => {
+    if (!headerActionsOpen) return;
+    const close = (event: PointerEvent) => {
+      if (
+        event.target instanceof Node &&
+        !headerActionsRef.current?.contains(event.target)
+      ) {
+        setHeaderActionsOpen(false);
+      }
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setHeaderActionsOpen(false);
+    };
+    window.addEventListener("pointerdown", close);
+    window.addEventListener("keydown", closeOnEscape);
+    return () => {
+      window.removeEventListener("pointerdown", close);
+      window.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [headerActionsOpen]);
 
   if (isPending) return <LoginScreen />;
   if (!user) return <RedirectToSignIn />;
@@ -301,8 +325,94 @@ export function AppShell() {
                 )}
               </div>
               
+              <div ref={headerActionsRef} className="relative sm:hidden">
+                <Button
+                  size="icon"
+                  variant="outline"
+                  aria-label="Mở các thao tác"
+                  aria-expanded={headerActionsOpen}
+                  onClick={() => setHeaderActionsOpen((open) => !open)}
+                  className="h-9 w-9"
+                >
+                  <MoreVertical className="h-4 w-4" />
+                </Button>
+                {headerActionsOpen && (
+                  <div className="fixed-surface absolute right-0 top-[calc(100%+0.5rem)] z-[70] flex w-52 flex-col gap-1 rounded-xl border border-border p-2 shadow-[var(--shadow-card)]">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setHeaderActionsOpen(false);
+                        void onRefresh();
+                      }}
+                      disabled={refreshing}
+                      className="h-10 w-full justify-start gap-2 px-3"
+                    >
+                      <RefreshCw className={cn("h-4 w-4", refreshing && "animate-spin")} />
+                      <span>{refreshing ? "Đang cập nhật…" : "Cập nhật giá"}</span>
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setHeaderActionsOpen(false);
+                        void onRecalculatePortfolio();
+                      }}
+                      disabled={recalculating}
+                      className="h-10 w-full justify-start gap-2 px-3"
+                    >
+                      <Calculator className={cn("h-4 w-4", recalculating && "animate-pulse")} />
+                      <span>{recalculating ? "Đang tính…" : "Tính lại danh mục"}</span>
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setHeaderActionsOpen(false);
+                        toggleCurrency();
+                      }}
+                      className="h-10 w-full justify-start gap-2 px-3"
+                    >
+                      <span className="w-4 text-center text-xs font-semibold">{currency === "VND" ? "₫" : "$"}</span>
+                      <span>Đơn vị {currency}</span>
+                    </Button>
+                    <div
+                      className="flex h-10 items-center gap-2 rounded-md px-3 hover:bg-muted"
+                      onClick={() => setHeaderActionsOpen(false)}
+                    >
+                      <NotifyBell />
+                      <span className="text-sm">Thông báo</span>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setHeaderActionsOpen(false);
+                        setNotesOpen(true);
+                      }}
+                      className="h-10 w-full justify-start gap-2 px-3"
+                    >
+                      <NotebookPen className="h-4 w-4" />
+                      <span>Ghi chú chung</span>
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setHeaderActionsOpen(false);
+                        toggleTheme();
+                      }}
+                      className="h-10 w-full justify-start gap-2 px-3"
+                    >
+                      {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+                      <span>{theme === "dark" ? "Giao diện sáng" : "Giao diện tối"}</span>
+                    </Button>
+                  </div>
+                )}
+              </div>
+
               {/* Header Actions Direct JSX */}
-              <div className="flex items-center gap-1 sm:gap-2">
+              <div className="hidden items-center gap-1 sm:flex sm:gap-2">
                 <Button
                   size="sm"
                   variant="outline"

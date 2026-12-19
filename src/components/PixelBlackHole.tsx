@@ -1,6 +1,13 @@
 /* eslint-disable react-hooks/exhaustive-deps */
 import { useEffect, useRef, type RefObject } from "react";
+import { useUiStore } from "@/lib/ui-store";
 type Position = { x: number; y: number };
+
+declare global {
+  interface Window {
+    setStarTheme?: (isLight: boolean) => void;
+  }
+}
 
 type PixelBlackHoleProps = {
   open: boolean;
@@ -19,10 +26,12 @@ export function PixelBlackHole({
   staticMode,
   positionApiRef,
 }: PixelBlackHoleProps) {
+  const theme = useUiStore((state) => state.theme);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const labelRef = useRef<HTMLSpanElement>(null);
   const stateRef = useRef({ open, hovered, position, staticMode });
   const wakeRef = useRef<() => void>(() => {});
+  const setThemeRef = useRef<(isLight: boolean) => void>(() => {});
   stateRef.current = { open, hovered, position, staticMode };
 
   useEffect(() => {
@@ -65,10 +74,27 @@ export function PixelBlackHole({
     const sleep = new Uint8Array(TOTAL);
     const baseOff = new Int32Array(NB + 1);
     const extraOff = new Int32Array(NB + 1);
-    const styles = Array.from(
-      { length: NB },
-      (_, b) => `rgba(255,255,255,${(0.15 + (0.85 * b) / (NB - 1)).toFixed(3)})`,
-    );
+    const NAVY = [22, 50, 150];
+    const styles = new Array<string>(NB);
+    let lightMode = false;
+
+    const buildStyles = (light: boolean) => {
+      const c = light ? NAVY : [255, 255, 255];
+      for (let b = 0; b < NB; b += 1) {
+        const alpha = 0.15 + (0.85 * b) / (NB - 1);
+        styles[b] =
+          "rgba(" +
+          c[0] +
+          "," +
+          c[1] +
+          "," +
+          c[2] +
+          "," +
+          alpha.toFixed(3) +
+          ")";
+      }
+    };
+    buildStyles(false);
 
     let width = 0;
     let height = 0;
@@ -281,7 +307,7 @@ export function PixelBlackHole({
         );
       }
 
-      ctx.globalCompositeOperation = "lighter";
+      ctx.globalCompositeOperation = lightMode ? "source-over" : "lighter";
       ctx.lineWidth = LINE_W;
       const kIdle = 1 - Math.pow(0.92, f);
       const kOpen = 1 - Math.pow(0.95, f);
@@ -378,6 +404,15 @@ export function PixelBlackHole({
     };
     wakeRef.current = wake;
 
+    const setStarTheme = (isLight: boolean) => {
+      if (isLight === lightMode) return;
+      lightMode = isLight;
+      buildStyles(isLight);
+      wake();
+    };
+    setThemeRef.current = setStarTheme;
+    window.setStarTheme = setStarTheme;
+
     const handleVisibility = () => {
       if (document.visibilityState === "visible") {
         paused = false;
@@ -401,6 +436,10 @@ export function PixelBlackHole({
 
     return () => {
       cancelAnimationFrame(raf);
+      setThemeRef.current = () => {};
+      if (window.setStarTheme === setStarTheme) {
+        delete window.setStarTheme;
+      }
       document.removeEventListener("visibilitychange", handleVisibility);
       window.removeEventListener("resize", handleResize);
       window.removeEventListener("orientationchange", handleResize);
@@ -419,11 +458,25 @@ export function PixelBlackHole({
   }, [open, staticMode]);
 
   useEffect(() => {
+    setThemeRef.current(theme === "light");
+  }, [theme]);
+
+  useEffect(() => {
     if (!staticMode) wakeRef.current();
   }, [hovered]);
 
   const labelVisible = staticMode || (!open && hovered);
-  const labelColor = staticMode ? (hovered ? "#ddd" : "#666") : "#ddd";
+  const labelColor = open
+    ? "#666"
+    : staticMode
+      ? hovered
+        ? theme === "light"
+          ? "#0f1f4d"
+          : "#ddd"
+        : "#666"
+      : theme === "light"
+        ? "#0f1f4d"
+        : "#ddd";
 
   return (
     <>
