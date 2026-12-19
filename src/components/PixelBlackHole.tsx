@@ -33,8 +33,8 @@ export function PixelBlackHole({
 
     const MAX_ORBIT = 75;
     const S = MAX_ORBIT / 100;
-    const BASE = 1000;
-    const IDLE_COUNT = 800;
+    const BASE = 400;
+    const IDLE_COUNT = 400;
     const IDLE_RATIO = IDLE_COUNT / BASE;
     const TOTAL = 2000;
     const LINE_W = 0.6;
