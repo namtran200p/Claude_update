@@ -2,11 +2,14 @@
 
 Cách dùng: mỗi ngày chọn một bước bên dưới, **copy nguyên khối chữ trong khung** của bước đó và dán vào cuộc trò chuyện mới với Claude. Mỗi khối đã tự chứa đủ thông tin, Claude không cần đọc lại các cuộc trò chuyện cũ.
 
+Mốc JS phải tải lúc mở trang lần đầu (đo sau bước 1-4, trước bước 5; tính theo danh sách preload của từng route trong bản build): trang Dashboard `/` 1.240.316 byte (~381.342 gzip), trang Stock 877.014 byte (~282.324 gzip), trang Login 535.230 byte (~170.054 gzip). Hãy so các bước sau với đúng cách đo này (xem phần ghi chú cuối bước 5).
+
 Mốc đo ban đầu (trước khi tối ưu): JS phía trình duyệt 1.435.144 byte (~424.939 byte gzip), CSS 101.382 byte. typecheck sạch, build chạy được, test 172/176 pass (4 test fail có sẵn từ trước, không liên quan thay đổi: số 68, 170, 172, 176 về "template ships app-env/auth").
 
 Trạng thái:
 - Bước 1, 2, 3, 4: ĐÃ XONG (nhánh `optimize/step-1-4`)
-- Bước 5 đến 16: CHƯA LÀM
+- Bước 5: ĐÃ XONG (nhánh `optimize/step-5`, tách từ `optimize/step-1-4`)
+- Bước 6 đến 16: CHƯA LÀM
 
 ---
 
@@ -28,15 +31,13 @@ Trạng thái:
 
 ---
 
-## BƯỚC 5: Lazy-load các phần nặng trong AppShell. CHƯA LÀM (ước tính: vừa)
+## BƯỚC 5: Lazy-load các phần nặng trong AppShell. ĐÃ XONG
 
-```
-Dự án: https://github.com/namtran200p/Claude_update (ứng dụng Portfolio Manager, TanStack Start + React, tiếng Việt). Đọc docs/KE_HOACH_TOI_UU.md ở repo để biết mốc đo và các bước đã làm.
+Đã tạo `src/components/layout/LazyShellParts.tsx` và đổi `AppShell.tsx` dùng nó. Pixel (kèm BlackHole) và Dragon tải lúc trình duyệt rảnh (tối đa ~1 giây sau khi trang hiện). TxDialog, CapitalDialog, BankDialog và Ghi chú (Alt+1) tải ở lần mở đầu tiên, và được tải sẵn lúc rảnh để lần mở đầu không phải chờ. `EditPinDialog` giữ nguyên (nó chỉ 89 dòng và lắng nghe một sự kiện của code khác, tải trễ có thể làm mất hộp nhập PIN).
 
-Quy tắc bắt buộc: chỉ tối ưu, GIỮ NGUYÊN đầu ra và hành vi của ứng dụng (số liệu, giao diện, chức năng). Chỗ nào thấy chưa hợp logic thì hỏi tôi, không tự sửa. Tôi không biết code, hãy giải thích đơn giản. Trước khi đẩy code phải chạy typecheck, test, build và so với mốc đo (test hiện 172/176 pass, 4 test fail có sẵn). Làm trên nhánh mới, đẩy lên repo trên, không đụng nhánh main. Nếu nhánh optimize/step-1-4 chưa được gộp vào main thì tạo nhánh mới từ nhánh đó.
+Kết quả đo JS tải lúc mở trang lần đầu (gzip): Dashboard 381.342 giảm còn 342.935 (-10%), Stock 282.324 giảm còn 238.853 (-15%), Login không đổi (170.393). typecheck, lint sạch, test vẫn 172/176. Chưa thử được trên trình duyệt thật (máy làm việc không tải được trình duyệt), nên người dùng cần tự bấm thử: mở/đóng dialog Giao dịch, Vốn, Bank; Alt+1 mở Ghi chú; Alt+` và Alt+Q mở Pixel; Dragon hiện; thử ngay sau khi tải lại trang.
 
-Hãy làm BƯỚC 5: trong src/components/layout/AppShell.tsx, các thành phần PixelAssistant (1307 dòng, kèm PixelBlackHole), InteractiveDragon, SharedNotesCard, TxDialog (1213 dòng), CapitalDialog, BankDialog, EditPinDialog đang được nạp ngay cho mọi trang. Chuyển sang lazy-load (React.lazy + Suspense) để chỉ tải khi cần (ví dụ dialog chỉ tải khi mở lần đầu, Pixel và Dragon tải sau khi trang chính đã hiện). Không được đổi giao diện, vị trí, phím tắt (Alt+`, Alt+Q) hay animation. Đo lại kích thước bundle trước/sau và báo tôi.
-```
+Cách đo để so sánh về sau: đọc danh sách `preloads` của các route `__root__`, `/_app` và route cần đo trong file `_tanstack-start-manifest_v-*.mjs` của thư mục build `.vercel/output/functions/__server.func`, rồi cộng kích thước các file đó trong `.vercel/output/static`.
 
 ## BƯỚC 6: Lazy-load Recharts. CHƯA LÀM (ước tính: nhỏ)
 

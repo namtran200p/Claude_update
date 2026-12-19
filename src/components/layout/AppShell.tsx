@@ -34,15 +34,18 @@ import { refreshMarketPrices } from "@/lib/api/prices";
 import { useQueryClient } from "@tanstack/react-query";
 import { PORTFOLIO_KEY, usePortfolio } from "@/lib/use-portfolio";
 import { toast } from "sonner";
-import { TxDialog } from "@/components/forms/TxDialog";
-import { CapitalDialog } from "@/components/forms/CapitalDialog";
-import { BankDialog } from "@/components/forms/BankDialog";
-import { PixelAssistant } from "@/components/PixelAssistant";
 import { NotificationFooter, NotifyBell } from "@/components/NotificationFooter";
 import { cn } from "@/lib/utils";
-import { InteractiveDragon } from "@/components/InteractiveDragon";
 import { EditPinDialog } from "@/components/EditPinDialog";
-import { SharedNotesCard } from "@/components/SharedNotesCard";
+import {
+  DeferredDragon,
+  DeferredPixelAssistant,
+  LazyBankDialog,
+  LazyCapitalDialog,
+  LazyNotesCard,
+  LazyTxDialog,
+  PrefetchShellChunks,
+} from "@/components/layout/LazyShellParts";
 
 const NAV_HOME = [{ to: "/", label: "Dashboard", icon: LayoutDashboard }] as const;
 
@@ -227,7 +230,7 @@ export function AppShell() {
 
   return (
     <div className="relative isolate min-h-dvh bg-background text-foreground">
-      <InteractiveDragon pixelOpen={pixelOpen} />
+      <DeferredDragon pixelOpen={pixelOpen} />
       {mobile && (
         <button
           className="fixed inset-0 z-120 bg-black/50 md:hidden"
@@ -498,13 +501,14 @@ export function AppShell() {
         <NotificationFooter />
       </div>
 
-      <PixelAssistant portfolio={portfolio} onOpenChange={setPixelOpen} />
-      <SharedNotesCard open={notesOpen} onOpenChange={setNotesOpen} />
+      <DeferredPixelAssistant portfolio={portfolio} onOpenChange={setPixelOpen} />
+      <LazyNotesCard open={notesOpen} onOpenChange={setNotesOpen} />
 
-      <TxDialog />
-      <CapitalDialog />
-      <BankDialog />
+      <LazyTxDialog />
+      <LazyCapitalDialog />
+      <LazyBankDialog />
       <EditPinDialog />
+      <PrefetchShellChunks />
     </div>
   );
 }
