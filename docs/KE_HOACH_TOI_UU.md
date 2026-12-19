@@ -13,7 +13,8 @@ Trạng thái:
 - Bước 7: BỎ QUA (chủ dự án chọn phương án A, giữ nguyên hành vi: màn đăng nhập vẫn hiện lúc chờ kiểm tra đăng nhập)
 - Bước 8: ĐÃ XONG (nhánh `optimize/step-8`, tách từ `optimize/step-6`)
 - Bước 9: ĐÃ XONG, làm phần lỗ đen (nhánh `optimize/step-9`, tách từ `optimize/step-8`)
-- Bước 10 đến 16: CHƯA LÀM
+- Bước 10: ĐÃ XONG (nhánh `optimize/step-10`, tách từ `optimize/step-9-fix2`)
+- Bước 11 đến 16: CHƯA LÀM
 
 ---
 
@@ -103,7 +104,11 @@ Quy tắc bắt buộc: chỉ tối ưu, GIỮ NGUYÊN đầu ra và hành vi. C
 Hãy làm BƯỚC 9: src/components/InteractiveDragon.tsx và PixelBlackHole.tsx chạy vòng lặp requestAnimationFrame liên tục. Hãy: tạm dừng khi tab bị ẩn hoặc phần tử ra ngoài màn hình, tôn trọng prefers-reduced-motion, giảm độ phân giải canvas khi máy yếu (giới hạn devicePixelRatio), tránh gọi setState trong mỗi khung hình, dọn sạch timer/listener khi tháo component. Hiệu ứng nhìn phải giống hệt như cũ khi đang hiển thị (cùng tốc độ, cùng hình dạng, cảm ứng chạm vẫn hoạt động).
 ```
 
-## BƯỚC 10: Giảm gọi API liên tục (polling). CHƯA LÀM (ước tính: nhỏ)
+## BƯỚC 10: Giảm gọi API liên tục (polling). ĐÃ XONG
+
+Đã kiểm tra: thư viện TanStack Query (5.101) mặc định đã tự dừng gọi định kỳ khi tab bị ẩn (không ai bật `refetchIntervalInBackground`), và `PixelSettings` là một trang riêng nên chỉ gọi khi trang đang mở (có gọi lại ngay lúc mở vì dữ liệu luôn coi là cũ). Phần thật sự thừa chỉ ở `PixelAssistant` (luôn nằm trong khung ứng dụng): cài đặt Pixel (`pixel-settings`) bị gọi mỗi 10 giây kể cả khi khung chat đóng. Đã đổi thành chỉ gọi mỗi 10 giây khi khung chat đang mở, và gọi ngay một lần lúc vừa mở. Danh sách hội thoại vốn chỉ gọi khi mở lịch sử, giữ nguyên. Mọi thay đổi cài đặt ngay trong ứng dụng đều cập nhật bộ nhớ đệm trực tiếp nên không phụ thuộc vào việc gọi định kỳ; việc gọi định kỳ chỉ có tác dụng khi dữ liệu bị đổi từ nơi khác (thiết bị/tab khác). Đã thử bằng thư viện thật: đóng thì 0 lần gọi, mở thì gọi ngay rồi định kỳ, tab ẩn thì 0, trang Cài đặt mở thì vẫn gọi định kỳ. typecheck, lint sạch, test vẫn 172/176. Chưa thử trên trình duyệt thật: cần tự mở khung chat Pixel (đóng/mở) và trang Cài đặt Pixel.
+
+(Khối lệnh gốc giữ lại bên dưới để tham khảo.)
 
 ```
 Dự án: https://github.com/namtran200p/Claude_update (Portfolio Manager, TanStack Start + React). Đọc docs/KE_HOACH_TOI_UU.md ở repo để biết mốc đo và các bước đã làm.
