@@ -155,7 +155,12 @@ export function PixelBlackHole({
       return el;
     };
 
+    let dropTimer = 0;
     const dropBigCanvas = () => {
+      if (dropTimer) {
+        cancelAnimationFrame(dropTimer);
+        dropTimer = 0;
+      }
       if (!bigCanvas) return;
       bigCanvas.remove();
       bigCanvas.width = 0;
@@ -208,7 +213,6 @@ export function PixelBlackHole({
         // Canvas nhỏ tạm ẩn và xoá hình cũ (lúc mở chat, vòng sao quanh biểu tượng tắt đi như trước).
         ringCtx.setTransform(1, 0, 0, 1, 0, 0);
         ringCtx.clearRect(0, 0, ringCanvas.width, ringCanvas.height);
-        ringCanvas.style.visibility = "hidden";
         bigCanvas = big;
         canvas = big;
         ctx = bigCtx;
@@ -250,8 +254,17 @@ export function PixelBlackHole({
           );
         }
       }
-      dropBigCanvas();
-      ringCanvas.style.visibility = "";
+      // Canvas nhỏ luôn hiển thị (không ẩn/hiện) nên không bị chớp. Xoá sạch canvas lớn rồi gỡ sau 2 khung hình,
+      // để vòng sao ở canvas nhỏ đã lên hình trước khi canvas lớn biến mất.
+      if (big) {
+        big.getContext("2d")?.clearRect(0, 0, big.width, big.height);
+        dropTimer = requestAnimationFrame(() => {
+          dropTimer = requestAnimationFrame(() => {
+            dropTimer = 0;
+            if (bigCanvas === big && !isFull) dropBigCanvas();
+          });
+        });
+      }
       canvas = ringCanvas;
       ctx = ringCtx;
       ctx.setTransform(curDpr, 0, 0, curDpr, -cOx * curDpr, -cOy * curDpr);
