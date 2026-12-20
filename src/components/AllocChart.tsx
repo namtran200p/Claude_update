@@ -1,4 +1,5 @@
 import { displayMoney } from "@/lib/display";
+import { memo } from "react";
 import { useUiStore } from "@/lib/ui-store";
 
 const COLORS: Record<string, string> = {
@@ -12,7 +13,7 @@ const COLORS: Record<string, string> = {
   SSI: "var(--app-chart-bank)",
 };
 
-export function AllocChart({
+export const AllocChart = memo(function AllocChart({
   data,
   usdVnd,
 }: {
@@ -71,4 +72,4 @@ export function AllocChart({
       })}
     </ul>
   );
-}
+});
