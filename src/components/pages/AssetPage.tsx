@@ -18,7 +18,7 @@ import { FilterMenu } from "@/components/FilterMenu";
 import { Input } from "@/components/ui/input";
 import { updateCryptoUsdtBalance } from "@/lib/api/portfolio";
 import { askEditPin } from "@/lib/edit-pin";
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Pencil, Trash2 } from "lucide-react";
 
 const TITLE: Record<AssetType, { title: string; sub: string }> = {
@@ -100,6 +100,87 @@ export function AssetPage({ assetType }: { assetType: AssetType }) {
   const [showTxFilter, setShowTxFilter] = useState(false);
   const [collapsedTxYears, setCollapsedTxYears] = useState<Record<string, boolean>>({});
   const [usdtEditOpen, setUsdtEditOpen] = useState(false);
+  const handleOpenUsdtEdit = useCallback(() => setUsdtEditOpen(true), []);
+
+  const holdings = useMemo(() => {
+    const rows = data?.state.holdings ?? [];
+    const byType = rows.filter((h) => h.assetType === assetType);
+    return assetType === "STOCK" && stockFilter !== "ALL"
+      ? byType.filter((h) => h.accountId === stockFilter)
+      : byType;
+  }, [data?.state.holdings, assetType, stockFilter]);
+
+  const activeHoldings = useMemo(
+    () => holdings.filter((h) => (h.quantity ?? 0) > 1e-12),
+    [holdings],
+  );
+  const cryptoHoldings = useMemo(
+    () => activeHoldings.filter((h) => h.marketValue > 0),
+    [activeHoldings],
+  );
+  const usdtValue = (data?.ledger.usdtBalance ?? 0) * (data?.state.usdVnd ?? 0);
+  const cryptoTotal = useMemo(
+    () => cryptoHoldings.reduce((sum, h) => sum + h.marketValue, 0) + usdtValue,
+    [cryptoHoldings, usdtValue],
+  );
+  const pie = useMemo(
+    () =>
+      [...cryptoHoldings]
+        .sort((a, b) => b.marketValue - a.marketValue)
+        .map((h) => ({
+          key: "CRYPTO",
+          label: h.symbol,
+          value: h.marketValue,
+          pct: cryptoTotal > 0 ? (h.marketValue / cryptoTotal) * 100 : 0,
+        }))
+        .concat([{
+          key: "USDT",
+          label: "USDT",
+          value: usdtValue,
+          pct: cryptoTotal > 0 ? (usdtValue / cryptoTotal) * 100 : 0,
+        }]),
+    [cryptoHoldings, cryptoTotal, usdtValue],
+  );
+  const vpsPie = useMemo(
+    () =>
+      [...activeHoldings]
+        .filter((h) => h.accountId === "vps")
+        .sort((a, b) => b.marketValue - a.marketValue)
+        .map((h) => {
+          const tot = activeHoldings.filter((x) => x.accountId === "vps").reduce((sum, x) => sum + x.marketValue, 0);
+          return { key: h.assetId, label: h.symbol, value: h.marketValue, pct: tot ? (h.marketValue / tot) * 100 : 0 };
+        }),
+    [activeHoldings],
+  );
+  const ssiPie = useMemo(
+    () =>
+      [...activeHoldings]
+        .filter((h) => h.accountId === "ssi")
+        .sort((a, b) => b.marketValue - a.marketValue)
+        .map((h) => {
+          const tot = activeHoldings.filter((x) => x.accountId === "ssi").reduce((sum, x) => sum + x.marketValue, 0);
+          return { key: h.assetId, label: h.symbol, value: h.marketValue, pct: tot ? (h.marketValue / tot) * 100 : 0 };
+        }),
+    [activeHoldings],
+  );
+  const originalCompare = useMemo(() => {
+    const original = data?.state.originalByBucket;
+    if (!original) return [];
+    const total = original.VPS + original.SSI;
+    return [
+      { key: "VPS", label: "VPS", value: original.VPS, pct: total > 0 ? (original.VPS / total) * 100 : 0 },
+      { key: "SSI", label: "SSI", value: original.SSI, pct: total > 0 ? (original.SSI / total) * 100 : 0 },
+    ];
+  }, [data?.state.originalByBucket]);
+  const navCompare = useMemo(() => {
+    const nav = data?.state.navByBucket;
+    if (!nav) return [];
+    const total = nav.VPS + nav.SSI;
+    return [
+      { key: "VPS", label: "VPS", value: nav.VPS, pct: total > 0 ? (nav.VPS / total) * 100 : 0 },
+      { key: "SSI", label: "SSI", value: nav.SSI, pct: total > 0 ? (nav.SSI / total) * 100 : 0 },
+    ];
+  }, [data?.state.navByBucket]);
 
   if (isPending || !data) return <Skeleton className="h-64" />;
   const { state, ledger } = data;
@@ -209,8 +290,7 @@ export function AssetPage({ assetType }: { assetType: AssetType }) {
         ? "grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)_minmax(0,1fr)] md:items-stretch"
         : "grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] md:items-stretch";
 
-  let holdings = state.holdings.filter((h) => h.assetType === assetType);
-  if (assetType === "STOCK" && stockFilter !== "ALL") holdings = holdings.filter((h) => h.accountId === stockFilter);
+
 
   const txs = ledger.transactions.filter((t) => {
     const a = ledger.assets.find((x) => x.id === t.assetId);
@@ -219,49 +299,7 @@ export function AssetPage({ assetType }: { assetType: AssetType }) {
     return true;
   });
 
-  const activeHoldings = holdings.filter(h => (h.quantity ?? 0) > 1e-12);
-  const cryptoHoldings = activeHoldings.filter((h) => h.marketValue > 0);
-  const usdtValue = ledger.usdtBalance * usd;
-  const cryptoTotal = cryptoHoldings.reduce((s, h) => s + h.marketValue, 0) + usdtValue;
-  const pie = [...cryptoHoldings]
-    .sort((a, b) => b.marketValue - a.marketValue)
-    .map((h) => ({
-      key: "CRYPTO",
-      label: h.symbol,
-      value: h.marketValue,
-      pct: cryptoTotal > 0 ? (h.marketValue / cryptoTotal) * 100 : 0,
-    }))
-    .concat([{
-      key: "USDT",
-      label: "USDT",
-      value: usdtValue,
-      pct: cryptoTotal > 0 ? (usdtValue / cryptoTotal) * 100 : 0,
-    }]);
 
-  const vpsPie = [...activeHoldings]
-    .filter((h) => h.accountId === "vps")
-    .sort((a, b) => b.marketValue - a.marketValue)
-    .map((h) => {
-      const tot = activeHoldings.filter((x) => x.accountId === "vps").reduce((s, x) => s + x.marketValue, 0);
-      return { key: h.assetId, label: h.symbol, value: h.marketValue, pct: tot ? (h.marketValue / tot) * 100 : 0 };
-    });
-  const ssiPie = [...activeHoldings]
-    .filter((h) => h.accountId === "ssi")
-    .sort((a, b) => b.marketValue - a.marketValue)
-    .map((h) => {
-      const tot = activeHoldings.filter((x) => x.accountId === "ssi").reduce((s, x) => s + x.marketValue, 0);
-      return { key: h.assetId, label: h.symbol, value: h.marketValue, pct: tot ? (h.marketValue / tot) * 100 : 0 };
-    });
-  const originalTotal = ob.VPS + ob.SSI;
-  const originalCompare = [
-    { key: "VPS", label: "VPS", value: ob.VPS, pct: originalTotal > 0 ? (ob.VPS / originalTotal) * 100 : 0 },
-    { key: "SSI", label: "SSI", value: ob.SSI, pct: originalTotal > 0 ? (ob.SSI / originalTotal) * 100 : 0 },
-  ];
-  const navTotal = nb.VPS + nb.SSI;
-  const navCompare = [
-    { key: "VPS", label: "VPS", value: nb.VPS, pct: navTotal > 0 ? (nb.VPS / navTotal) * 100 : 0 },
-    { key: "SSI", label: "SSI", value: nb.SSI, pct: navTotal > 0 ? (nb.SSI / navTotal) * 100 : 0 },
-  ];
 
   return (
     <div className="space-y-5">
@@ -461,7 +499,7 @@ export function AssetPage({ assetType }: { assetType: AssetType }) {
             rows={holdings}
             usdVnd={usd}
             usdtBalance={assetType === "CRYPTO" ? ledger.usdtBalance : undefined}
-            onEditUsdt={assetType === "CRYPTO" ? () => setUsdtEditOpen(true) : undefined}
+            onEditUsdt={assetType === "CRYPTO" ? handleOpenUsdtEdit : undefined}
           />
         </CollapsibleCard>
       )}
