@@ -134,18 +134,57 @@ export function PixelBlackHole({
     };
 
     const sizeCanvas = (fullScreen: boolean) => {
+      const prevW = canvas.width;
+      const prevH = canvas.height;
+      const prevDpr = curDpr;
+      const prevOx = cOx;
+      const prevOy = cOy;
       isFull = fullScreen;
       curDpr = fullScreen ? Math.min(dpr, fullCap) : dpr;
       const canvasWidth = fullScreen ? width : LOCAL_HALF * 2;
       const canvasHeight = fullScreen ? height : LOCAL_HALF * 2;
       cOx = fullScreen ? 0 : Math.round(iconX - LOCAL_HALF);
       cOy = fullScreen ? 0 : Math.round(iconY - LOCAL_HALF);
+      const nextW = Math.ceil(canvasWidth * curDpr);
+      const nextH = Math.ceil(canvasHeight * curDpr);
+
+      // Khi canvas thu nhỏ (đóng chat: toàn màn hình -> canvas nhỏ quanh biểu tượng, hoặc hạ độ nét),
+      // chép phần hình đang thấy sang canvas mới. Đổi kích thước canvas sẽ xoá sạch hình,
+      // nếu không chép thì vòng sao quanh biểu tượng tắt hẳn rồi mới sáng lại (bị nháy một cái).
+      let keep: HTMLCanvasElement | null = null;
+      if (prevW > 0 && prevH > 0 && prevDpr > 0 && nextW * nextH <= prevW * prevH) {
+        const x0 = Math.max(prevOx, cOx);
+        const y0 = Math.max(prevOy, cOy);
+        const x1 = Math.min(prevOx + prevW / prevDpr, cOx + canvasWidth);
+        const y1 = Math.min(prevOy + prevH / prevDpr, cOy + canvasHeight);
+        if (x1 > x0 && y1 > y0) {
+          keep = document.createElement("canvas");
+          keep.width = nextW;
+          keep.height = nextH;
+          keep.getContext("2d")?.drawImage(
+            canvas,
+            (x0 - prevOx) * prevDpr,
+            (y0 - prevOy) * prevDpr,
+            (x1 - x0) * prevDpr,
+            (y1 - y0) * prevDpr,
+            (x0 - cOx) * curDpr,
+            (y0 - cOy) * curDpr,
+            (x1 - x0) * curDpr,
+            (y1 - y0) * curDpr,
+          );
+        }
+      }
+
       canvas.style.left = `${cOx}px`;
       canvas.style.top = `${cOy}px`;
       canvas.style.width = `${canvasWidth}px`;
       canvas.style.height = `${canvasHeight}px`;
-      canvas.width = Math.ceil(canvasWidth * curDpr);
-      canvas.height = Math.ceil(canvasHeight * curDpr);
+      canvas.width = nextW;
+      canvas.height = nextH;
+      if (keep) {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.drawImage(keep, 0, 0);
+      }
       ctx.setTransform(curDpr, 0, 0, curDpr, -cOx * curDpr, -cOy * curDpr);
     };
 
@@ -331,8 +370,9 @@ export function PixelBlackHole({
       ctx.fillStyle = `rgba(0,0,0,${(1 - Math.pow(0.75, f)).toFixed(3)})`;
       if (full > 0) {
         ctx.fillRect(0, 0, width, height);
+        // Hết thời gian giữ toàn màn hình thì khung kế tiếp sẽ thu về canvas nhỏ (sizeCanvas chép
+        // phần hình quanh biểu tượng sang), nên không xoá trắng canvas ở đây nữa.
         full -= 1;
-        if (full === 0) ctx.clearRect(0, 0, width, height);
       } else {
         ctx.fillRect(
           iconX - LOCAL_HALF,
