@@ -8,11 +8,11 @@ import { Pencil } from "lucide-react";
 import { setAssetPrice } from "@/lib/api/portfolio";
 import { usePortfolioMutation } from "@/lib/use-portfolio";
 import { parseBrokerPrice, parseDecimal } from "@/engine/money";
-import { useState } from "react";
+import { memo, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
-export function HoldingsTable({
+export const HoldingsTable = memo(function HoldingsTable({
   rows,
   usdVnd,
   usdtBalance,
@@ -314,4 +314,4 @@ export function HoldingsTable({
       })}
     </div>
   );
-}
+});
