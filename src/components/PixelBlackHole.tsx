@@ -148,7 +148,10 @@ export function PixelBlackHole({
       el.style.top = "0px";
       el.style.pointerEvents = "none";
       el.style.zIndex = "160";
-      document.body.appendChild(el);
+      // Đặt ngay cạnh canvas nhỏ (cùng lớp xếp chồng) để khung chat vẫn nằm trên canvas lớn.
+      const host = ringCanvas.parentNode;
+      if (host) host.insertBefore(el, ringCanvas.nextSibling);
+      else document.body.appendChild(el);
       return el;
     };
 
