@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { replayPortfolio } from "@/engine/replay";
 import type { LedgerSnapshot } from "@/engine/types";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -56,7 +56,7 @@ export function NavCapitalChart({
   ledger: LedgerSnapshot;
   usdVnd: number;
 }) {
-  const data = buildHistory(ledger, 6);
+  const data = useMemo(() => buildHistory(ledger, 6), [ledger]);
   const [isMobile, setIsMobile] = useState(false);
   // Chỉ vẽ biểu đồ sau khi trang đã chạy trên trình duyệt: server và lần vẽ đầu luôn giống nhau (khung chờ).
   const [mounted, setMounted] = useState(false);
