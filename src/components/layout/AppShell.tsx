@@ -21,7 +21,7 @@ import {
   Wallet,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { RedirectToSignIn } from "@/lib/auth/gates";
 import { signOut } from "@/lib/auth/client";
@@ -66,6 +66,10 @@ const NAV_TOOLS = [
 ] as const;
 
 const NAV_SETTINGS = [{ to: "/settings", label: "Settings", icon: Settings }] as const;
+
+const StableOutlet = memo(function StableOutlet() {
+  return <Outlet />;
+});
 
 function formatPriceAgoShort(iso: string | null): string {
   if (!iso) return "";
@@ -495,7 +499,7 @@ export function AppShell() {
             className="app-page-content w-full"
             style={{ "--app-card-opacity": `${cardOpacity}%` } as CSSProperties}
           >
-            <Outlet />
+            <StableOutlet />
           </div>
         </main>
         <NotificationFooter />
