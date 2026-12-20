@@ -224,7 +224,7 @@ export function TxDialog() {
   const coreQty = holding?.coreQty ?? 0;
   const tplusQty = holding?.openTplusQty ?? 0;
   const totalHeldQty = holding?.quantity ?? 0;
-  const openLots = holding?.openLots ?? [];
+  const openLots = useMemo(() => holding?.openLots ?? [], [holding?.openLots]);
   const maxSellQty = totalHeldQty;
 
   const selectedRemaining = selectedLotIds.reduce((s, id) => {
