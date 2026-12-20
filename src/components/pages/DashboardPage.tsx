@@ -17,6 +17,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { FilterMenu } from "@/components/FilterMenu";
 import { Pencil, Trash2 } from "lucide-react";
 import { askEditPin } from "@/lib/edit-pin";
+import { useMemo } from "react";
 
 const CAT_ORDER = ["DCDS", "ETF", "STOCK", "CRYPTO", "BANK"] as const;
 const CAT_LABEL: Record<string, string> = {
@@ -52,18 +53,26 @@ export function DashboardPage() {
 
   const { state, ledger } = data;
   const usd = state.usdVnd;
-  const holdings = state.holdings.filter((h) => {
-    if (stockFilter === "ALL") return true;
-    if (h.assetType !== "STOCK") return true;
-    return h.accountId === stockFilter;
-  });
+  const holdings = useMemo(
+    () =>
+      state.holdings.filter((h) => {
+        if (stockFilter === "ALL") return true;
+        if (h.assetType !== "STOCK") return true;
+        return h.accountId === stockFilter;
+      }),
+    [state.holdings, stockFilter],
+  );
 
-  const alloc = CAT_ORDER.map((k) => ({
-    key: k,
-    label: CAT_LABEL[k],
-    value: state.allocation[k]?.value ?? 0,
-    pct: state.allocation[k]?.pct ?? 0,
-  }));
+  const alloc = useMemo(
+    () =>
+      CAT_ORDER.map((k) => ({
+        key: k,
+        label: CAT_LABEL[k],
+        value: state.allocation[k]?.value ?? 0,
+        pct: state.allocation[k]?.pct ?? 0,
+      })),
+    [state.allocation],
+  );
 
   const recent = [...ledger.transactions].sort((a, b) => b.txDate.localeCompare(a.txDate) || b.createdAt.localeCompare(a.createdAt));
 
