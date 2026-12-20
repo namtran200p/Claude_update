@@ -41,6 +41,27 @@ export function DashboardPage() {
     "Đã xóa dòng vốn gốc",
   );
 
+  const holdings = useMemo(
+    () =>
+      data?.state.holdings.filter((h) => {
+        if (stockFilter === "ALL") return true;
+        if (h.assetType !== "STOCK") return true;
+        return h.accountId === stockFilter;
+      }) ?? [],
+    [data?.state.holdings, stockFilter],
+  );
+
+  const alloc = useMemo(
+    () =>
+      CAT_ORDER.map((k) => ({
+        key: k,
+        label: CAT_LABEL[k],
+        value: data?.state.allocation[k]?.value ?? 0,
+        pct: data?.state.allocation[k]?.pct ?? 0,
+      })),
+    [data?.state.allocation],
+  );
+
   if (isPending || !data) {
     return (
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -53,26 +74,7 @@ export function DashboardPage() {
 
   const { state, ledger } = data;
   const usd = state.usdVnd;
-  const holdings = useMemo(
-    () =>
-      state.holdings.filter((h) => {
-        if (stockFilter === "ALL") return true;
-        if (h.assetType !== "STOCK") return true;
-        return h.accountId === stockFilter;
-      }),
-    [state.holdings, stockFilter],
-  );
 
-  const alloc = useMemo(
-    () =>
-      CAT_ORDER.map((k) => ({
-        key: k,
-        label: CAT_LABEL[k],
-        value: state.allocation[k]?.value ?? 0,
-        pct: state.allocation[k]?.pct ?? 0,
-      })),
-    [state.allocation],
-  );
 
   const recent = [...ledger.transactions].sort((a, b) => b.txDate.localeCompare(a.txDate) || b.createdAt.localeCompare(a.createdAt));
 
