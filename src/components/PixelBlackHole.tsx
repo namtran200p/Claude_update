@@ -35,10 +35,17 @@ export function PixelBlackHole({
   stateRef.current = { open, hovered, position, staticMode };
 
   useEffect(() => {
-    const canvas = canvasRef.current;
+    const ringCanvas = canvasRef.current;
     const label = labelRef.current;
-    const ctx = canvas?.getContext("2d");
-    if (!canvas || !label || !ctx) return;
+    const ringCtx = ringCanvas?.getContext("2d");
+    if (!ringCanvas || !label || !ringCtx) return;
+    // `canvas` / `ctx` luôn trỏ tới canvas đang được vẽ:
+    // - canvas nhỏ quanh biểu tượng (ringCanvas): kích thước cố định, không bao giờ bị đổi cỡ khi mở/đóng chat;
+    // - canvas toàn màn hình (bigCanvas): phần tử riêng, chỉ tồn tại khi chat mở hoặc sao đang bay về,
+    //   rồi được gỡ hẳn khỏi trang. Nhờ vậy không còn canvas lớn bị đổi cỡ/dời chỗ lúc đang giữ hình cũ.
+    let canvas: HTMLCanvasElement = ringCanvas;
+    let ctx: CanvasRenderingContext2D = ringCtx;
+    let bigCanvas: HTMLCanvasElement | null = null;
 
     const MAX_ORBIT = 75;
     const S = MAX_ORBIT / 100;
@@ -133,38 +140,104 @@ export function PixelBlackHole({
       ctx.setTransform(curDpr, 0, 0, curDpr, -cOx * curDpr, -cOy * curDpr);
     };
 
+    const makeBigCanvas = () => {
+      const el = document.createElement("canvas");
+      el.setAttribute("aria-hidden", "true");
+      el.style.position = "fixed";
+      el.style.left = "0px";
+      el.style.top = "0px";
+      el.style.pointerEvents = "none";
+      el.style.zIndex = "160";
+      document.body.appendChild(el);
+      return el;
+    };
+
+    const dropBigCanvas = () => {
+      if (!bigCanvas) return;
+      bigCanvas.remove();
+      bigCanvas.width = 0;
+      bigCanvas.height = 0;
+      bigCanvas = null;
+    };
+
     const sizeCanvas = (fullScreen: boolean) => {
-      const prevW = canvas.width;
-      const prevH = canvas.height;
       const prevDpr = curDpr;
       const prevOx = cOx;
       const prevOy = cOy;
+      const wasFull = isFull;
       isFull = fullScreen;
       curDpr = fullScreen ? Math.min(dpr, fullCap) : dpr;
-      const canvasWidth = fullScreen ? width : LOCAL_HALF * 2;
-      const canvasHeight = fullScreen ? height : LOCAL_HALF * 2;
+      const cssW = fullScreen ? width : LOCAL_HALF * 2;
+      const cssH = fullScreen ? height : LOCAL_HALF * 2;
       cOx = fullScreen ? 0 : Math.round(iconX - LOCAL_HALF);
       cOy = fullScreen ? 0 : Math.round(iconY - LOCAL_HALF);
-      const nextW = Math.ceil(canvasWidth * curDpr);
-      const nextH = Math.ceil(canvasHeight * curDpr);
+      const nextW = Math.ceil(cssW * curDpr);
+      const nextH = Math.ceil(cssH * curDpr);
 
-      // Khi canvas thu nhỏ (đóng chat: toàn màn hình -> canvas nhỏ quanh biểu tượng, hoặc hạ độ nét),
-      // chép phần hình đang thấy sang canvas mới. Đổi kích thước canvas sẽ xoá sạch hình,
-      // nếu không chép thì vòng sao quanh biểu tượng tắt hẳn rồi mới sáng lại (bị nháy một cái).
-      let keep: HTMLCanvasElement | null = null;
-      if (prevW > 0 && prevH > 0 && prevDpr > 0 && nextW * nextH <= prevW * prevH) {
-        const x0 = Math.max(prevOx, cOx);
-        const y0 = Math.max(prevOy, cOy);
-        const x1 = Math.min(prevOx + prevW / prevDpr, cOx + canvasWidth);
-        const y1 = Math.min(prevOy + prevH / prevDpr, cOy + canvasHeight);
-        if (x1 > x0 && y1 > y0) {
+      if (fullScreen) {
+        const reuse = bigCanvas;
+        const big = reuse ?? makeBigCanvas();
+        const bigCtx = big.getContext("2d");
+        if (!bigCtx) {
+          if (!reuse) big.remove();
+          isFull = wasFull;
+          curDpr = prevDpr;
+          cOx = prevOx;
+          cOy = prevOy;
+          return;
+        }
+        // Hạ độ nét của chính canvas lớn: đổi kích thước sẽ xoá sạch hình, nên chép hình cũ sang trước.
+        let keep: HTMLCanvasElement | null = null;
+        if (reuse && reuse.width > 0 && nextW * nextH <= reuse.width * reuse.height) {
           keep = document.createElement("canvas");
           keep.width = nextW;
           keep.height = nextH;
-          keep.getContext("2d")?.drawImage(
-            canvas,
-            (x0 - prevOx) * prevDpr,
-            (y0 - prevOy) * prevDpr,
+          keep.getContext("2d")?.drawImage(reuse, 0, 0, reuse.width, reuse.height, 0, 0, nextW, nextH);
+        }
+        big.style.width = `${cssW}px`;
+        big.style.height = `${cssH}px`;
+        big.width = nextW;
+        big.height = nextH;
+        if (keep) {
+          bigCtx.setTransform(1, 0, 0, 1, 0, 0);
+          bigCtx.drawImage(keep, 0, 0);
+        }
+        // Canvas nhỏ tạm ẩn và xoá hình cũ (lúc mở chat, vòng sao quanh biểu tượng tắt đi như trước).
+        ringCtx.setTransform(1, 0, 0, 1, 0, 0);
+        ringCtx.clearRect(0, 0, ringCanvas.width, ringCanvas.height);
+        ringCanvas.style.visibility = "hidden";
+        bigCanvas = big;
+        canvas = big;
+        ctx = bigCtx;
+        ctx.setTransform(curDpr, 0, 0, curDpr, 0, 0);
+        return;
+      }
+
+      // Về canvas nhỏ: kích thước cố định, chỉ đổi khi độ nét đổi (ví dụ kéo cửa sổ sang màn hình khác).
+      if (ringCanvas.width !== nextW || ringCanvas.height !== nextH) {
+        ringCanvas.width = nextW;
+        ringCanvas.height = nextH;
+      }
+      ringCanvas.style.width = `${cssW}px`;
+      ringCanvas.style.height = `${cssH}px`;
+      ringCanvas.style.left = `${cOx}px`;
+      ringCanvas.style.top = `${cOy}px`;
+
+      const big = bigCanvas;
+      if (big && wasFull && big.width > 0 && prevDpr > 0) {
+        // Đóng chat: chép phần hình quanh biểu tượng từ canvas lớn sang canvas nhỏ (vòng sao không bị tắt rồi
+        // sáng lại), sau đó gỡ hẳn canvas lớn khỏi trang.
+        const x0 = Math.max(0, cOx);
+        const y0 = Math.max(0, cOy);
+        const x1 = Math.min(width, cOx + cssW);
+        const y1 = Math.min(height, cOy + cssH);
+        ringCtx.setTransform(1, 0, 0, 1, 0, 0);
+        ringCtx.clearRect(0, 0, nextW, nextH);
+        if (x1 > x0 && y1 > y0) {
+          ringCtx.drawImage(
+            big,
+            x0 * prevDpr,
+            y0 * prevDpr,
             (x1 - x0) * prevDpr,
             (y1 - y0) * prevDpr,
             (x0 - cOx) * curDpr,
@@ -174,17 +247,10 @@ export function PixelBlackHole({
           );
         }
       }
-
-      canvas.style.left = `${cOx}px`;
-      canvas.style.top = `${cOy}px`;
-      canvas.style.width = `${canvasWidth}px`;
-      canvas.style.height = `${canvasHeight}px`;
-      canvas.width = nextW;
-      canvas.height = nextH;
-      if (keep) {
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.drawImage(keep, 0, 0);
-      }
+      dropBigCanvas();
+      ringCanvas.style.visibility = "";
+      canvas = ringCanvas;
+      ctx = ringCtx;
       ctx.setTransform(curDpr, 0, 0, curDpr, -cOx * curDpr, -cOy * curDpr);
     };
 
@@ -538,6 +604,8 @@ export function PixelBlackHole({
 
     return () => {
       cancelAnimationFrame(raf);
+      dropBigCanvas();
+      ringCanvas.style.visibility = "";
       if (timer) {
         window.clearTimeout(timer);
         timer = 0;
