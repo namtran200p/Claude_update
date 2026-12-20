@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, memo, Suspense, useEffect, useState } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { displayMoney } from "@/lib/display";
 import { useUiStore } from "@/lib/ui-store";
@@ -11,7 +11,7 @@ const COLORS: Record<string, string> = {
   SSI: "var(--app-chart-bank)",
 };
 
-export function BrokerPieChart({
+export const BrokerPieChart = memo(function BrokerPieChart({
   data,
   usdVnd,
   centerLabel,
@@ -74,4 +74,4 @@ export function BrokerPieChart({
       </ul>
     </div>
   );
-}
+});
