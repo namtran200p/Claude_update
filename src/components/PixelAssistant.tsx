@@ -387,14 +387,15 @@ export function PixelAssistant({
   const [loadingConversation, setLoadingConversation] = useState(false);
   const [deletingConversations, setDeletingConversations] = useState(false);
 
-  // Chỉ gọi định kỳ khi khung chat đang mở (tab ẩn thì thư viện tự dừng); vừa mở sẽ gọi lại ngay một lần.
+  // Chỉ gọi định kỳ khi khung chat đang mở (thư viện tự tạm dừng khi tab bị ẩn).
   const { data: settings, isFetched: settingsFetched, refetch: refetchSettings } = useQuery({
     queryKey: PIXEL_SETTINGS_QUERY_KEY,
     queryFn: () => fetchPixelSettings(),
     refetchInterval: open ? 10_000 : false,
   });
+  // Vừa mở khung chat thì cập nhật ngay một lần, rồi mới tiếp tục gọi định kỳ.
   useEffect(() => {
-    if (open) void refetchSettings();
+    if (open) void refetchSettings({ cancelRefetch: false });
   }, [open, refetchSettings]);
   const hasAiKey = settings?.keys.some((key) => (
     key.status !== "inactive"
