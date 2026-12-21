@@ -18,7 +18,7 @@ Trạng thái:
 - Bước 12: ĐÃ XONG (nhánh `optimize/step-12`, tách từ `optimize/step-11-fix`)
 - Bước 13: CHƯA LÀM
 - Bước 14: ĐÃ XONG (nhánh `optimize/step-14`, tách từ `chore/remove-grok-script`; không phụ thuộc Bước 13)
-- Bước 15, 16: CHƯA LÀM
+- Bước 15: ĐANG LÀM (4/5 file). Bước 16: CHƯA LÀM
 
 Vá bảo mật (nhánh `chore/security-patch`, tách từ `optimize/step-12`): `better-auth` 1.6.30 → 1.7.31, `vite` 8.2.2 → 8.2.6, cùng các gói `npm audit fix` sửa được; `npm audit` còn 0 cảnh báo. Gỡ `eslint-plugin-prettier` (không được cấu hình lint dùng). Đã thử với Postgres: tài khoản và phiên đăng nhập tạo từ bản cũ vẫn dùng được, schema không đổi. JS tải lúc mở Dashboard tăng khoảng 4,5 KB gzip. Đăng nhập qua Grok (không có nút trên giao diện) đổi đường callback thành `/api/auth/callback/<providerId>`; broker preview của Grok chỉ cho phép đường cũ nên có thể không còn chạy ở đó.
 
@@ -184,7 +184,7 @@ Quy tắc bắt buộc: chỉ tối ưu, GIỮ NGUYÊN đầu ra và hành vi. C
 Hãy làm BƯỚC 14: (a) rà public/sw.js (service worker) để cache đúng tài nguyên tĩnh có mã băm và không cache nhầm dữ liệu API hay trang đăng nhập; (b) nén 2 ảnh PNG ~100 KB mỗi ảnh ở public/__grok/install/assets/homescreen/ sang webp nếu trang cài PWA (/?install=1) vẫn hiển thị đúng. Kiểm tra PWA cài đặt vẫn hoạt động.
 ```
 
-## BƯỚC 15: Tách file quá dài. ĐANG LÀM (đã xong 3/5; ước tính: vừa, chia ~5 lần, mỗi lần 1 file)
+## BƯỚC 15: Tách file quá dài. ĐANG LÀM (đã xong 4/5; ước tính: vừa, chia ~5 lần, mỗi lần 1 file)
 
 Theo dõi tiến độ (chỉ đánh dấu **ĐÃ XONG** sau khi tách riêng từng file và đã chạy typecheck, test, build):
 
@@ -193,8 +193,10 @@ Theo dõi tiến độ (chỉ đánh dấu **ĐÃ XONG** sau khi tách riêng t�
 | 1 | `src/components/PixelAssistant.tsx` | ĐÃ XONG — tách giao diện hiển thị tin nhắn sang `src/components/pixel-assistant/PixelMessages.tsx`; typecheck, lint, test 184/184 và build đều đạt |
 | 2 | `src/components/forms/TxDialog.tsx` | ĐÃ XONG — tách phần chọn lô BUY T+ khi bán sang `src/components/forms/TplusLotMatcher.tsx`; typecheck, lint, test 184/184 và build đều đạt |
 | 3 | `src/components/pages/CalendarPage.tsx` | ĐÃ XONG — tách hộp Lịch sử sự kiện sang `src/components/pages/CalendarHistoryDialog.tsx`; typecheck, lint, test 184/184 và build đều đạt |
-| 4 | `src/components/pages/AssetPage.tsx` | CHƯA LÀM |
+| 4 | `src/components/pages/AssetPage.tsx` | ĐÃ XONG — tách Lịch sử giao dịch sang `src/components/pages/AssetTransactionHistory.tsx`; typecheck, lint, build đạt; test 180 pass, 4 fail có sẵn |
 | 5 | `src/engine/replay.ts` | CHƯA LÀM — chỉ thực hiện khi đã có đủ test chứng minh kết quả y hệt |
+
+Kiểm tra lại ngày 21/12 (commit `c76f994`): cả nhánh đạt 180 pass, 4 fail; bản trước khi tách cũng fail đúng 4 test đó. File 4 đã so trang cũ và mới trên trình duyệt với dữ liệu mẫu (Stock, Crypto, DCDS, ETF; VND và USD; mở lịch sử, lọc mã, sửa, xoá, thu gọn năm): giống nhau, không tính hiệu ứng biểu đồ tròn.
 
 ```
 Dự án: https://github.com/namtran200p/Claude_update (Portfolio Manager, TanStack Start + React). Đọc docs/KE_HOACH_TOI_UU.md ở repo để biết mốc đo và các bước đã làm.
