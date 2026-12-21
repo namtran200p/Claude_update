@@ -188,37 +188,6 @@ export const updateCapital = createServerFn({ method: "POST" })
     return { ledger, state: replayPortfolio(ledger) };
   });
 
-const assetSchema = z.object({
-  accountId: z.string(),
-  symbol: z.string().min(1),
-  name: z.string().optional(),
-  assetType: z.enum(["STOCK", "ETF", "DCDS", "CRYPTO"]),
-  currency: z.string(),
-  currentPrice: z.number().optional(),
-});
-
-export const upsertAsset = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
-  .validator(assetSchema)
-  .handler(async ({ data }) => {
-    const sql = await getSql();
-    const symbol = data.symbol.trim().toUpperCase();
-    const id = `${data.accountId}:${symbol}`;
-    await sql`
-      insert into assets (id, account_id, symbol, name, asset_type, currency, current_price, price_updated_at)
-      values (
-        ${id}, ${data.accountId}, ${symbol}, ${data.name?.trim() || symbol},
-        ${data.assetType}, ${data.currency}, ${data.currentPrice ?? null},
-        ${data.currentPrice != null ? new Date().toISOString() : null}
-      )
-      on conflict (id) do update set
-        name = excluded.name,
-        current_price = coalesce(excluded.current_price, assets.current_price),
-        price_updated_at = coalesce(excluded.price_updated_at, assets.price_updated_at)
-    `;
-    return { id, symbol };
-  });
-
 const txSchema = z.object({
   id: z.string().optional(),
   pin: z.string().optional(),
@@ -770,15 +739,3 @@ export const setAssetPrice = createServerFn({ method: "POST" })
     return { ledger, state: replayPortfolio(ledger) };
   });
 
-export const setUsdVnd = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
-  .validator(z.object({ rate: z.number().positive() }))
-  .handler(async ({ data }) => {
-    const sql = await getSql();
-    await sql`
-      insert into app_meta (key, value, updated_at) values ('usd_vnd', ${String(data.rate)}, now())
-      on conflict (key) do update set value = excluded.value, updated_at = now()
-    `;
-    const ledger = await loadLedgerSnapshot();
-    return { ledger, state: replayPortfolio(ledger) };
-  });

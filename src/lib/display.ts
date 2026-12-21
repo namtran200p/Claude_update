@@ -21,8 +21,3 @@ export function displayPrice(
   return formatBrokerPrice(stored);
 }
 
-export function priceHint(assetType: string): string {
-  if (assetType === "CRYPTO") return "USD";
-  if (assetType === "DCDS") return "VND / CCQ";
-  return "13.5 = 13.500 ₫";
-}

@@ -20,6 +20,8 @@ Trạng thái:
 
 Vá bảo mật (nhánh `chore/security-patch`, tách từ `optimize/step-12`): `better-auth` 1.6.30 → 1.7.31, `vite` 8.2.2 → 8.2.6, cùng các gói `npm audit fix` sửa được; `npm audit` còn 0 cảnh báo. Gỡ `eslint-plugin-prettier` (không được cấu hình lint dùng). Đã thử với Postgres: tài khoản và phiên đăng nhập tạo từ bản cũ vẫn dùng được, schema không đổi. JS tải lúc mở Dashboard tăng khoảng 4,5 KB gzip. Đăng nhập qua Grok (không có nút trên giao diện) đổi đường callback thành `/api/auth/callback/<providerId>`; broker preview của Grok chỉ cho phép đường cũ nên có thể không còn chạy ở đó.
 
+Gỡ đăng nhập Grok (nhánh `chore/remove-grok-login`, tách từ `chore/security-patch`): bỏ plugin `genericOAuth`, popup `/auth/popup`, `providers.ts`, mã bí mật preview; bỏ hàm không ai gọi (`testPixelKey`, `upsertAsset`, `setUsdVnd`, `priceHint`, `UserButton`, `SignedIn`, `SignedOut`, `readSessionToken`, `DialogTrigger`, `DialogClose`). Giữ đăng nhập email, tên cookie, bearer/sign-out. Đã so chữ trên 11 trang (dữ liệu trống) trước và sau: giống hệt. Còn lại, chưa đụng: script `grok.com/grok-app-builder/extensions.js` được chèn vào mọi trang, và cầu nối xem trước `preview-host-bridge`.
+
 ---
 
 ## BƯỚC 1: Đo mốc ban đầu. ĐÃ XONG

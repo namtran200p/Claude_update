@@ -156,38 +156,6 @@ export const deletePixelKey = createServerFn({ method: "POST" })
     return { deleted: true };
   });
 
-export const testPixelKey = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
-  .validator(z.object({ id: keyIdSchema }))
-  .handler(async ({ data }): Promise<{ status: GeminiKeyStatus; checkedAt: string }> => {
-    const sql = await getSql();
-    const rows = await sql`
-      select id, provider, key_ciphertext, key_nonce, key_auth_tag
-      from pixel_ai_keys where id = ${data.id} and user_id = ${SHARED_OWNER}
-    `;
-    if (rows.length === 0) throw new Error("Không tìm thấy API key cần kiểm tra.");
-    const { decryptSecret } = await import("@/lib/pixel-encryption.server");
-    const row = rows[0] as Record<string, unknown>;
-    const provider = String(row.provider) as PixelKeyProvider;
-    const key = decryptSecret({
-      ciphertext: String(row.key_ciphertext),
-      nonce: String(row.key_nonce),
-      authTag: String(row.key_auth_tag),
-    });
-    const active = isAIProvider(provider)
-      ? await (await import("@/lib/pixel-ai.server")).checkAIKey(provider, key)
-      : isSearchProvider(provider)
-        ? await (await import("@/lib/pixel-search.server")).checkSearchKey(provider, key)
-        : false;
-    const checkedAt = new Date().toISOString();
-    const status: GeminiKeyStatus = active ? "active" : "inactive";
-    await sql`
-      update pixel_ai_keys set status = ${status}, checked_at = ${checkedAt}, updated_at = now()
-      where id = ${data.id} and user_id = ${SHARED_OWNER}
-    `;
-    return { status, checkedAt };
-  });
-
 export const testAllPixelKeys = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .handler(async (): Promise<{
