@@ -15,7 +15,8 @@ Trạng thái:
 - Bước 9: ĐÃ XONG, làm phần lỗ đen (nhánh `optimize/step-9`, tách từ `optimize/step-8`)
 - Bước 10: ĐÃ XONG (nhánh `optimize/step-10`, tách từ `optimize/step-9-fix2`)
 - Bước 11: ĐÃ XONG (nhánh `optimize/step-11`, sửa thêm ở `optimize/step-11-fix`)
-- Bước 12 đến 16: CHƯA LÀM
+- Bước 12: ĐÃ XONG (nhánh `optimize/step-12`, tách từ `optimize/step-11-fix`)
+- Bước 13 đến 16: CHƯA LÀM
 
 ---
 
@@ -137,7 +138,15 @@ Quy tắc bắt buộc: chỉ tối ưu, GIỮ NGUYÊN đầu ra và hành vi (m
 Hãy làm BƯỚC 11: (a) AppShell.tsx giữ nhiều state nên mỗi thay đổi làm vẽ lại cả bố cục, hãy tách state ra component con hoặc dùng selector hẹp cho zustand; (b) HoldingsTable, AllocChart, BrokerPieChart chưa dùng memo; (c) NavCapitalChart gọi replayPortfolio ngay trên trình duyệt, hãy bọc bằng useMemo đúng phụ thuộc; (d) sửa cảnh báo lint ở src/components/forms/TxDialog.tsx dòng ~227 (biến openLots bị tạo lại mỗi lần vẽ làm useEffect chạy lại thừa) bằng useMemo, nhưng phải chứng minh hành vi form giao dịch không đổi. Nếu việc sửa làm thay đổi logic, dừng và hỏi tôi.
 ```
 
-## BƯỚC 12: Dọn CSS. CHƯA LÀM (ước tính: nhỏ đến vừa)
+## BƯỚC 12: Dọn CSS. ĐÃ XONG
+
+Đã xoá rule không còn dùng trong `src/styles.css` (887 → 787 dòng; CSS build 104.305 → 102.241 byte): 5 kiểu màn đăng nhập cũ `.login-theme-*`, `.login-noise`, `.tabular`, biến `--login-left`, và phần trang trí `.login-orbs` (vốn luôn bị `display: none`). Ảnh chụp màn đăng nhập (máy tính và điện thoại, sáng/tối, 5 mùa) trước và sau giống hệt. Các trang cần đăng nhập chưa được chụp.
+
+Hiệu ứng tốn tài nguyên (`backdrop-filter`, `blur`, đổ bóng) giữ nguyên: không có cách rẻ hơn mà nhìn không đổi. Không có animation nào trên width/height.
+
+typecheck, lint sạch, build chạy được, test 172/176.
+
+(Khối lệnh gốc giữ lại bên dưới để tham khảo.)
 
 ```
 Dự án: https://github.com/namtran200p/Claude_update (Portfolio Manager, TanStack Start + React). Đọc docs/KE_HOACH_TOI_UU.md ở repo để biết mốc đo và các bước đã làm.
