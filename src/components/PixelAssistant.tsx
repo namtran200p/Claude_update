@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bot, Grip, History, LoaderCircle, MessageCircle, Plus, Send, Trash2, X } from "lucide-react";
+import { Bot, Globe, Grip, History, LoaderCircle, MessageCircle, Plus, Send, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -313,6 +313,7 @@ export function PixelAssistant({
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<PixelMessage[]>([]);
   const [draft, setDraft] = useState("");
+  const [webSearchOn, setWebSearchOn] = useState(false);
   const [sending, setSending] = useState(false);
   const requestController = useRef<AbortController | null>(null);
   const [savingMemoryId, setSavingMemoryId] = useState<string | null>(null);
@@ -798,6 +799,7 @@ export function PixelAssistant({
           conversationId: conversationId ?? undefined,
           prompt,
           portfolioContext: portfolioContextForAI(portfolio, portfolioPrompt),
+          ...(webSearchOn ? { forceWebSearch: true } : {}),
           portfolioSymbols: (portfolio?.state.holdings ?? [])
             .filter((holding) => {
               const categories = portfolioCategoriesForPrompt(portfolioPrompt);
@@ -1102,7 +1104,17 @@ export function PixelAssistant({
           </div>
 
           <form className="flex items-center gap-2 border-t border-border/70 p-3" onSubmit={(event) => { event.preventDefault(); void sendMessage(draft); }}>
-            <Input className="min-w-0 flex-1" aria-label="Tin nhắn cho Pixel" placeholder={hasAiKey ? "Hỏi Pixel về danh mục…" : "Thêm API key AI trong Cài đặt"} value={draft} onChange={(event) => setDraft(event.target.value)} disabled={sending || loadingConversation} />
+            <Button
+              type="button"
+              size="icon"
+              variant={webSearchOn ? "default" : "outline"}
+              aria-label="Web search"
+              aria-pressed={webSearchOn}
+              title={webSearchOn ? "Web search: BẬT (tìm bằng Tavily, đọc 2 trang bằng Jina)" : "Web search: tắt"}
+              onClick={() => setWebSearchOn((value) => !value)}
+              disabled={sending || loadingConversation}
+            ><Globe /></Button>
+            <Input className="min-w-0 flex-1" aria-label="Tin nhắn cho Pixel" placeholder={hasAiKey ? (webSearchOn ? "Tìm trên web rồi hỏi Pixel…" : "Hỏi Pixel về danh mục…") : "Thêm API key AI trong Cài đặt"} value={draft} onChange={(event) => setDraft(event.target.value)} disabled={sending || loadingConversation} />
             <Button type="submit" size="icon" aria-label="Gửi tin nhắn" disabled={!draft.trim() || sending}><Send /></Button>
           </form>
 

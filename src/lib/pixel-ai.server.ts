@@ -8,6 +8,9 @@ const OPENAI_COMPATIBLE: Record<Exclude<AIKeyProvider, "gemini">, { endpoint: st
   openrouter: { endpoint: "https://openrouter.ai/api/v1", model: "openai/gpt-4o-mini" },
 };
 
+/** Mỗi lượt gọi AI chờ tối đa chừng này; quá thì bỏ key đó và thử key kế tiếp. */
+export const AI_REQUEST_TIMEOUT_MS = 30_000;
+
 type ApiError = { error?: { message?: string } };
 type CompatibleModelsResponse = { data?: { id?: string }[] };
 type GeminiResponse = ApiError & {
@@ -80,6 +83,7 @@ function systemInstruction({
   requestMemorySuggestion,
   webSources,
   webSearchPerformed,
+  webSearchTimedOut,
 }: {
   portfolioContext: string;
   mandatoryRules: string;
@@ -87,6 +91,7 @@ function systemInstruction({
   requestMemorySuggestion: boolean;
   webSources: PixelWebSource[];
   webSearchPerformed: boolean;
+  webSearchTimedOut: boolean;
 }): string {
   const sections = [
     "Bạn là Pixel, trợ lý thân thiện nói tiếng Việt trong ứng dụng quản lý danh mục đầu tư.",
@@ -107,6 +112,9 @@ function systemInstruction({
     webSearchPerformed && webSources.length === 0
       ? "Không tìm thấy kết quả web phù hợp. Hãy nói rõ đã tra cứu nhưng không tìm thấy nguồn phù hợp; điều này không chứng minh chắc chắn rằng không có thông báo. Không khẳng định dữ kiện hiện tại hoặc lịch cổ tức dựa trên kiến thức cũ."
       : "",
+    webSearchTimedOut
+      ? "Việc tra cứu web lần này quá thời gian chờ nên không có nguồn mới. Hãy nói rõ chưa tra cứu được web lần này và gợi ý người dùng thử lại; không khẳng định dữ kiện hiện tại hoặc lịch cổ tức dựa trên kiến thức cũ."
+      : "",
   ];
   return sections.filter(Boolean).join("\n\n");
 }
@@ -124,8 +132,10 @@ export async function askWithKeys({
   history,
   webSources,
   webSearchPerformed,
+  webSearchTimedOut = false,
   onKeyStatus,
   signal,
+  requestTimeoutMs = AI_REQUEST_TIMEOUT_MS,
 }: {
   keys: PlainAIKey[];
   prompt: string;
@@ -135,9 +145,14 @@ export async function askWithKeys({
   history: PixelHistoryMessage[];
   webSources: PixelWebSource[];
   webSearchPerformed: boolean;
+  webSearchTimedOut?: boolean;
   onKeyStatus: (keyId: string, active: boolean) => Promise<void>;
   signal?: AbortSignal;
+  requestTimeoutMs?: number;
 }): Promise<PixelAIReply> {
+  // Mỗi lượt gọi có hạn chót riêng; người dùng bấm huỷ vẫn dừng ngay.
+  const requestSignal = () =>
+    signal ? AbortSignal.any([signal, AbortSignal.timeout(requestTimeoutMs)]) : AbortSignal.timeout(requestTimeoutMs);
   const failures: string[] = [];
   const requestMemorySuggestion = explicitlyRequestsMemory(prompt);
   const portfolioContextForPrompt = asksAboutPortfolio(prompt) || portfolioContext ? portfolioContext : "";
@@ -151,6 +166,7 @@ export async function askWithKeys({
         requestMemorySuggestion,
         webSources,
         webSearchPerformed,
+        webSearchTimedOut,
       });
       let response: Response;
       let answer: string | undefined;
@@ -159,7 +175,7 @@ export async function askWithKeys({
         const request = (maxOutputTokens: number) => fetch(`${GEMINI_API}/models/${GEMINI_MODEL}:generateContent`, {
           method: "POST",
           headers: { "x-goog-api-key": key.value, "Content-Type": "application/json" },
-          signal,
+          signal: requestSignal(),
           body: JSON.stringify({
             systemInstruction: { parts: [{ text: instruction }] },
             contents: history.slice(-12).map((item) => ({
@@ -193,7 +209,7 @@ export async function askWithKeys({
               ? { "HTTP-Referer": process.env.APP_URL ?? "https://localhost", "X-Title": "Portfolio Manager Pixel" }
               : {}),
           },
-          signal,
+          signal: requestSignal(),
           body: JSON.stringify({
             model: config.model,
             messages: [
@@ -226,6 +242,7 @@ export async function askWithKeys({
               content: truncateText(source.content, 400),
             })),
             webSearchPerformed,
+            webSearchTimedOut,
           });
           const compactHistory = [
             ...history.slice(-3, -1).map((item) => ({ ...item, content: truncateText(item.content, 400) })),
@@ -267,7 +284,14 @@ export async function askWithKeys({
       failures.push(`${key.name} (${key.provider}): ${message || `lỗi ${response.status}`}`);
     } catch (error) {
       signal?.throwIfAborted();
-      failures.push(`${key.name} (${key.provider}): ${error instanceof Error ? error.message : "Không thể kết nối"}`);
+      const timedOut = error instanceof Error && error.name === "TimeoutError";
+      failures.push(
+        `${key.name} (${key.provider}): ${
+          timedOut
+            ? `quá ${Math.round(requestTimeoutMs / 1000)} giây không phản hồi`
+            : error instanceof Error ? error.message : "Không thể kết nối"
+        }`,
+      );
     }
   }
   throw new Error(failures.join(" · ") || "Chưa có API key AI đang hoạt động.");

@@ -7,6 +7,8 @@ import type { AIKeyProvider, GeminiKeyStatus, PixelKeyProvider, SearchKeyProvide
 
 const providerSchema = z.enum(["gemini", "groq", "openrouter", "tavily", "jina"]);
 const keyIdSchema = z.string().min(1).max(100);
+/** Tra cứu web (Tavily rồi đọc trang bằng Jina) chờ tối đa chừng này. */
+const WEB_SEARCH_TIMEOUT_MS = 10_000;
 const SHARED_OWNER = "shared";
 const isAIProvider = (provider: PixelKeyProvider): provider is AIKeyProvider =>
   provider === "gemini" || provider === "groq" || provider === "openrouter";
@@ -356,6 +358,7 @@ export const sendPixelMessage = createServerFn({ method: "POST" })
     prompt: z.string().trim().min(1).max(5000),
     portfolioContext: z.string().max(60_000),
     portfolioSymbols: z.array(z.string().max(20)).max(100),
+    forceWebSearch: z.boolean().optional(),
   }))
   .handler(async ({ data }): Promise<{
     conversationId: string;
@@ -421,13 +424,24 @@ export const sendPixelMessage = createServerFn({ method: "POST" })
       };
     });
     const searchResults = (await import("@/lib/pixel-search.server"));
-    const webSources = searchResults.isWebSearchNeeded(data.prompt)
-      ? await searchResults.searchPixelWeb(
+    // Nút "Web search" bật thì luôn tra web; không bật thì vẫn tự tra khi câu hỏi có dấu hiệu cần tin mới.
+    const needsWebSearch = data.forceWebSearch === true || searchResults.isWebSearchNeeded(data.prompt);
+    let webSearchTimedOut = false;
+    let webSources: Awaited<ReturnType<typeof searchResults.searchPixelWeb>> = [];
+    if (needsWebSearch) {
+      try {
+        webSources = await searchResults.searchPixelWeb(
           searchKeys,
           searchResults.buildPixelSearchQuery(data.prompt, data.portfolioSymbols),
           signal,
-        )
-      : [];
+          WEB_SEARCH_TIMEOUT_MS,
+        );
+      } catch (error) {
+        // Chỉ riêng việc quá giờ thì trả lời tiếp không kèm nguồn; các lỗi khác giữ nguyên như cũ.
+        if (!(error instanceof searchResults.PixelSearchTimeoutError)) throw error;
+        webSearchTimedOut = true;
+      }
+    }
     const prefs = preferences[0];
     const { askWithKeys } = await import("@/lib/pixel-ai.server");
     const reply = await askWithKeys({
@@ -444,7 +458,8 @@ export const sendPixelMessage = createServerFn({ method: "POST" })
         { role: "user", content: data.prompt },
       ],
       webSources,
-      webSearchPerformed: searchResults.isWebSearchNeeded(data.prompt),
+      webSearchPerformed: needsWebSearch && !webSearchTimedOut,
+      webSearchTimedOut,
       signal,
       onKeyStatus: async (keyId, active) => {
         const status = active ? "active" : "inactive";

@@ -162,11 +162,24 @@ async function readWithJina(key: string, source: PixelWebSource, signal?: AbortS
   return { ...source, content: (await response.text()).slice(0, 3000) };
 }
 
+/** Tra cứu web quá thời gian cho phép (khác với việc người dùng tự huỷ yêu cầu). */
+export class PixelSearchTimeoutError extends Error {
+  constructor() {
+    super("Tra cứu web quá thời gian chờ.");
+    this.name = "PixelSearchTimeoutError";
+  }
+}
+
 export async function searchPixelWeb(
   keys: PlainSearchKey[],
   query: string,
-  signal?: AbortSignal,
+  userSignal?: AbortSignal,
+  timeoutMs?: number,
 ): Promise<PixelWebSource[]> {
+  // `signal` chỉ là tín hiệu huỷ của người dùng; `fetchSignal` thêm hạn chót để cắt các yêu cầu mạng.
+  const signal = userSignal;
+  const deadline = timeoutMs ? AbortSignal.timeout(timeoutMs) : undefined;
+  const fetchSignal = deadline && signal ? AbortSignal.any([signal, deadline]) : (signal ?? deadline);
   signal?.throwIfAborted();
   const tavily = keys.find((key) => key.provider === "tavily");
   const jina = keys.find((key) => key.provider === "jina");
@@ -178,17 +191,19 @@ export async function searchPixelWeb(
   let tavilyFailure: string | null = null;
   if (tavily) {
     try {
-      sources = await tavilySearch(tavily.value, query, signal);
+      sources = await tavilySearch(tavily.value, query, fetchSignal);
     } catch (error) {
       signal?.throwIfAborted();
+      if (deadline?.aborted) throw new PixelSearchTimeoutError();
       tavilyFailure = error instanceof Error ? error.message : "Không kết nối được Tavily.";
     }
   }
   if (sources.length === 0 && jina) {
     try {
-      sources = await jinaSearch(jina.value, query, signal);
+      sources = await jinaSearch(jina.value, query, fetchSignal);
     } catch (error) {
       signal?.throwIfAborted();
+      if (deadline?.aborted) throw new PixelSearchTimeoutError();
       const jinaFailure = error instanceof Error ? error.message : "Không kết nối được Jina.";
       throw new Error([tavilyFailure, jinaFailure].filter(Boolean).join(" · "));
     }
@@ -199,8 +214,9 @@ export async function searchPixelWeb(
   }
 
   if (jina && sources.some((source) => source.url.startsWith("https://")) && !sources[0]?.url.startsWith("https://s.jina.ai/")) {
-    const pages = await Promise.allSettled(sources.slice(0, 2).map((source) => readWithJina(jina.value, source, signal)));
+    const pages = await Promise.allSettled(sources.slice(0, 2).map((source) => readWithJina(jina.value, source, fetchSignal)));
     signal?.throwIfAborted();
+    // Đọc trang quá hạn: giữ đoạn trích Tavily đã có, trang nào đọc xong kịp thì dùng bản đầy đủ.
     sources = sources.map((source, index) => {
       const page = pages[index];
       return index < 2 && page?.status === "fulfilled" ? page.value : source;
