@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronDown, CircleAlert, CircleCheck, LoaderCircle, Pencil, Plus, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronDown, CircleAlert, CircleCheck, LoaderCircle, Pencil, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { CollapsibleCard } from "@/components/ui/card";
@@ -11,6 +11,7 @@ import {
   deletePixelKey,
   fetchPixelSettings,
   PIXEL_SETTINGS_QUERY_KEY,
+  reorderPixelKeys,
   savePixelKey,
   savePixelPreferences,
   testAllPixelKeys,
@@ -45,23 +46,61 @@ function suggestKeyName(provider: PixelKeyProvider, existingKeys: PixelKeyMetada
 
 function ProviderGroup({
   label,
+  count,
+  canMoveUp,
+  canMoveDown,
+  onMove,
   children,
 }: {
   label: string;
+  count: number;
+  canMoveUp: boolean;
+  canMoveDown: boolean;
+  onMove: (direction: "up" | "down") => void;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   return (
     <section className="overflow-hidden rounded-xl border border-border/70">
-      <button
-        type="button"
-        className="flex w-full items-center justify-between px-4 py-3 text-left text-sm font-semibold hover:bg-muted/50"
-        aria-expanded={open}
-        onClick={() => setOpen((current) => !current)}
-      >
-        <span>{label}</span>
-        <ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`} />
-      </button>
+      <div className="flex items-center">
+        <button
+          type="button"
+          className="flex min-w-0 flex-1 items-center justify-between px-4 py-3 text-left text-sm font-semibold hover:bg-muted/50"
+          aria-expanded={open}
+          onClick={() => setOpen((current) => !current)}
+        >
+          <span>{label} ({count})</span>
+          <ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`} />
+        </button>
+        <span className="flex items-center gap-1 pr-2">
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            aria-label={`Di chuyển ${label} lên`}
+            disabled={!canMoveUp}
+            onClick={(event) => {
+              event.stopPropagation();
+              onMove("up");
+            }}
+          >
+            <ArrowUp />
+          </Button>
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            aria-label={`Di chuyển ${label} xuống`}
+            disabled={!canMoveDown}
+            onClick={(event) => {
+              event.stopPropagation();
+              onMove("down");
+            }}
+          >
+            <ArrowDown />
+          </Button>
+        </span>
+      </div>
       {open && <div className="space-y-2 border-t border-border/70 p-3">{children}</div>}
     </section>
   );
@@ -144,11 +183,17 @@ function KeyEditor({
 function KeyRow({
   item,
   allKeys,
+  canMoveUp,
+  canMoveDown,
+  onMove,
   onUpdate,
   onDelete,
 }: {
   item: PixelKeyMetadata;
   allKeys: PixelKeyMetadata[];
+  canMoveUp: boolean;
+  canMoveDown: boolean;
+  onMove: (direction: "up" | "down") => void;
   onUpdate: (id: string, name: string, value: string | undefined, provider: PixelKeyProvider) => void;
   onDelete: (id: string) => void;
 }) {
@@ -186,6 +231,26 @@ function KeyRow({
         </div>
         <p className="mt-0.5 font-mono text-xs text-muted-foreground">{item.hint}</p>
       </div>
+      <Button
+        type="button"
+        size="icon"
+        variant="ghost"
+        aria-label={`Di chuyển ${item.name} lên`}
+        disabled={!canMoveUp}
+        onClick={() => onMove("up")}
+      >
+        <ArrowUp />
+      </Button>
+      <Button
+        type="button"
+        size="icon"
+        variant="ghost"
+        aria-label={`Di chuyển ${item.name} xuống`}
+        disabled={!canMoveDown}
+        onClick={() => onMove("down")}
+      >
+        <ArrowDown />
+      </Button>
       <Button type="button" size="icon" variant="ghost" aria-label={`Sửa ${item.name}`} onClick={() => setEditing(true)}>
         <Pencil />
       </Button>
@@ -218,7 +283,12 @@ export function PixelSettings() {
     mutationFn: (input: Parameters<typeof savePixelKey>[0]) => savePixelKey(input),
     onSuccess: (key) => {
       qc.setQueryData<PixelSettingsPayload>(PIXEL_SETTINGS_QUERY_KEY, (current) => current
-        ? { ...current, keys: [...current.keys.filter((item) => item.id !== key.id), key] }
+        ? {
+            ...current,
+            keys: current.keys.some((item) => item.id === key.id)
+              ? current.keys.map((item) => item.id === key.id ? key : item)
+              : [...current.keys, key],
+          }
         : current);
     },
     onError: (error: Error) => toast.error(error.message || "Không lưu được API key"),
@@ -233,6 +303,21 @@ export function PixelSettings() {
       toast.success("Đã xóa API key");
     },
     onError: (error: Error) => toast.error(error.message || "Không xóa được API key"),
+  });
+  const reorderKeysMut = useMutation({
+    mutationFn: (ids: string[]) => reorderPixelKeys({ data: { ids } }),
+    onSuccess: (_result, ids) => {
+      qc.setQueryData<PixelSettingsPayload>(PIXEL_SETTINGS_QUERY_KEY, (current) => current
+        ? {
+            ...current,
+            keys: ids.map((id, sortOrder) => {
+              const key = current.keys.find((item) => item.id === id);
+              return key ? { ...key, sortOrder } : null;
+            }).filter((key): key is PixelKeyMetadata => key !== null),
+          }
+        : current);
+    },
+    onError: (error: Error) => toast.error(error.message || "Không thay đổi được thứ tự API key"),
   });
   const savePrefMut = useMutation({
     mutationFn: (input: Parameters<typeof savePixelPreferences>[0]) => savePixelPreferences(input),
@@ -357,11 +442,34 @@ export function PixelSettings() {
           className="max-w-3xl"
         >
           {editingSection === "api" ? (() => {
-            const grouped = PIXEL_KEY_PROVIDERS.reduce<Record<string, PixelKeyMetadata[]>>((acc, p) => {
-              const providerKeys = keys.filter((k) => k.provider === p.value);
-              if (providerKeys.length > 0) acc[p.value] = providerKeys;
+            const providerValues = keys.reduce<PixelKeyProvider[]>((acc, key) => {
+              if (!acc.includes(key.provider)) acc.push(key.provider);
+              return acc;
+            }, []);
+            const grouped = providerValues.reduce<Record<string, PixelKeyMetadata[]>>((acc, provider) => {
+              acc[provider] = keys.filter((key) => key.provider === provider);
               return acc;
             }, {});
+            const moveProvider = (provider: PixelKeyProvider, direction: "up" | "down") => {
+              const providerIndex = providerValues.indexOf(provider);
+              const nextIndex = direction === "up" ? providerIndex - 1 : providerIndex + 1;
+              if (nextIndex < 0 || nextIndex >= providerValues.length) return;
+              const nextProviderValues = [...providerValues];
+              [nextProviderValues[providerIndex], nextProviderValues[nextIndex]] =
+                [nextProviderValues[nextIndex], nextProviderValues[providerIndex]];
+              reorderKeysMut.mutate(nextProviderValues.flatMap((item) => grouped[item].map((key) => key.id)));
+            };
+            const moveKey = (provider: PixelKeyProvider, keyId: string, direction: "up" | "down") => {
+              const providerKeys = grouped[provider];
+              const keyIndex = providerKeys.findIndex((key) => key.id === keyId);
+              const nextIndex = direction === "up" ? keyIndex - 1 : keyIndex + 1;
+              if (nextIndex < 0 || nextIndex >= providerKeys.length) return;
+              const nextProviderKeys = [...providerKeys];
+              [nextProviderKeys[keyIndex], nextProviderKeys[nextIndex]] =
+                [nextProviderKeys[nextIndex], nextProviderKeys[keyIndex]];
+              const nextGrouped = { ...grouped, [provider]: nextProviderKeys };
+              reorderKeysMut.mutate(providerValues.flatMap((item) => nextGrouped[item].map((key) => key.id)));
+            };
             return (
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -423,15 +531,26 @@ export function PixelSettings() {
                 />
               )}
               {isPending && <p className="text-sm text-muted-foreground">Đang tải API key…</p>}
-              {Object.entries(grouped).map(([providerValue, providerKeys]) => {
+              {providerValues.map((providerValue, providerIndex) => {
+                const providerKeys = grouped[providerValue];
                 const providerLabel = PIXEL_KEY_PROVIDERS.find((p) => p.value === providerValue)?.label ?? providerValue;
                 return (
-                  <ProviderGroup key={providerValue} label={providerLabel}>
-                    {providerKeys.map((item) => (
+                  <ProviderGroup
+                    key={providerValue}
+                    label={providerLabel}
+                    count={providerKeys.length}
+                    canMoveUp={providerIndex > 0}
+                    canMoveDown={providerIndex < providerValues.length - 1}
+                    onMove={(direction) => moveProvider(providerValue, direction)}
+                  >
+                    {providerKeys.map((item, keyIndex) => (
                       <KeyRow
                         key={item.id}
                         item={item}
                         allKeys={keys}
+                        canMoveUp={keyIndex > 0}
+                        canMoveDown={keyIndex < providerKeys.length - 1}
+                        onMove={(direction) => moveKey(providerValue, item.id, direction)}
                         onUpdate={(id, name, value, provider) => saveKeyMut.mutate({ data: { id, name, key: value, provider } })}
                         onDelete={deleteKey}
                       />

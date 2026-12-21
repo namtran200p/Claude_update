@@ -12,7 +12,6 @@ const OPENAI_COMPATIBLE: Record<Exclude<AIKeyProvider, "gemini">, { endpoint: st
 export const AI_REQUEST_TIMEOUT_MS = 30_000;
 
 type ApiError = { error?: { message?: string } };
-type CompatibleModelsResponse = { data?: { id?: string }[] };
 type GeminiResponse = ApiError & {
   candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[];
 };
@@ -35,17 +34,39 @@ function configFor(provider: AIKeyProvider) {
 export async function checkAIKey(provider: AIKeyProvider, value: string): Promise<boolean> {
   const config = configFor(provider);
   const response = config
-    ? await fetch(`${config.endpoint}/models`, { headers: { Authorization: `Bearer ${value}` } })
-    : await fetch(`${GEMINI_API}/models/${GEMINI_MODEL}`, { headers: { "x-goog-api-key": value } });
+    ? await fetch(`${config.endpoint}/chat/completions`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${value}`,
+          "Content-Type": "application/json",
+          ...(provider === "openrouter"
+            ? { "HTTP-Referer": process.env.APP_URL ?? "https://localhost", "X-Title": "Portfolio Manager Pixel" }
+            : {}),
+        },
+        body: JSON.stringify({
+          model: config.model,
+          messages: [{ role: "user", content: "hi" }],
+          max_tokens: 16,
+        }),
+      })
+    : await fetch(`${GEMINI_API}/models/${GEMINI_MODEL}:generateContent`, {
+        method: "POST",
+        headers: { "x-goog-api-key": value, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text: "hi" }] }],
+          generationConfig: { maxOutputTokens: 16 },
+        }),
+      });
   if (response.ok) {
-    if (!config) return true;
-    const result = await parseJson<CompatibleModelsResponse>(response);
-    if (!Array.isArray(result.data)) {
-      throw new Error(`${provider} không trả về danh sách model hợp lệ`);
+    let answer: string | undefined;
+    if (config) {
+      const result = await parseJson<ChatResponse>(response);
+      answer = result.choices?.[0]?.message?.content?.trim();
+    } else {
+      const result = await parseJson<GeminiResponse>(response);
+      answer = result.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("").trim();
     }
-    if (!result.data.some((model) => model.id === config.model)) {
-      throw new Error(`${provider} không có model ${config.model} khả dụng cho key này`);
-    }
+    if (!answer) throw new Error(`${provider} không tạo được câu trả lời thử`);
     return true;
   }
   if (response.status === 404 && !config) {

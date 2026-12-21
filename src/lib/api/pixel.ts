@@ -23,6 +23,7 @@ export type PixelKeyMetadata = {
   status: GeminiKeyStatus;
   checkedAt: string | null;
   hint: string;
+  sortOrder: number;
 };
 
 export type PixelSettingsPayload = {
@@ -72,6 +73,7 @@ async function mapKey(row: Record<string, unknown>, rawKey?: string): Promise<Pi
     status: String(row.status) as GeminiKeyStatus,
     checkedAt: row.checked_at == null ? null : String(row.checked_at),
     hint: await hintFromRow(row, rawKey),
+    sortOrder: Number(row.sort_order ?? 0),
   };
 }
 
@@ -80,7 +82,7 @@ export const fetchPixelSettings = createServerFn({ method: "GET" })
   .handler(async (): Promise<PixelSettingsPayload> => {
     const sql = await getSql();
     const [keys, preferences] = await Promise.all([
-      sql`select id, provider, name, status, checked_at, key_ciphertext, key_nonce, key_auth_tag from pixel_ai_keys where user_id = ${SHARED_OWNER} order by created_at`,
+      sql`select id, provider, name, status, checked_at, sort_order, key_ciphertext, key_nonce, key_auth_tag from pixel_ai_keys where user_id = ${SHARED_OWNER} order by sort_order, created_at`,
       sql`select mandatory_rules, memories from pixel_preferences where user_id = ${SHARED_OWNER}`,
     ]);
     return {
@@ -116,7 +118,7 @@ export const savePixelKey = createServerFn({ method: "POST" })
       const rows = await sql`
         update pixel_ai_keys set name = ${data.name}, updated_at = now()
         where id = ${id} and user_id = ${SHARED_OWNER}
-        returning id, provider, name, status, checked_at, key_ciphertext, key_nonce, key_auth_tag
+        returning id, provider, name, status, checked_at, sort_order, key_ciphertext, key_nonce, key_auth_tag
       `;
       return await mapKey(rows[0] as Record<string, unknown>);
     }
@@ -132,15 +134,16 @@ export const savePixelKey = createServerFn({ method: "POST" })
               key_auth_tag = ${encrypted.authTag}, status = 'untested',
               checked_at = null, updated_at = now()
           where id = ${id} and user_id = ${SHARED_OWNER}
-          returning id, provider, name, status, checked_at, key_ciphertext, key_nonce, key_auth_tag
+          returning id, provider, name, status, checked_at, sort_order, key_ciphertext, key_nonce, key_auth_tag
         `
       : await sql`
           insert into pixel_ai_keys
-            (id, user_id, provider, name, key_ciphertext, key_nonce, key_auth_tag)
+            (id, user_id, provider, name, key_ciphertext, key_nonce, key_auth_tag, sort_order)
           values
             (${id}, ${SHARED_OWNER}, ${data.provider}, ${data.name},
-             ${encrypted.ciphertext}, ${encrypted.nonce}, ${encrypted.authTag})
-          returning id, provider, name, status, checked_at, key_ciphertext, key_nonce, key_auth_tag
+             ${encrypted.ciphertext}, ${encrypted.nonce}, ${encrypted.authTag},
+             (select coalesce(max(sort_order), -1) + 1 from pixel_ai_keys where user_id = ${SHARED_OWNER}))
+          returning id, provider, name, status, checked_at, sort_order, key_ciphertext, key_nonce, key_auth_tag
         `;
     return await mapKey(rows[0] as Record<string, unknown>);
   });
@@ -158,6 +161,34 @@ export const deletePixelKey = createServerFn({ method: "POST" })
     return { deleted: true };
   });
 
+export const reorderPixelKeys = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(z.object({
+    ids: z.array(keyIdSchema).max(100).refine(
+      (ids) => new Set(ids).size === ids.length,
+      "Danh sách thứ tự API key bị trùng.",
+    ),
+  }))
+  .handler(async ({ data }): Promise<{ reordered: true }> => {
+    const sql = await getSql();
+    const rows = await sql`
+      select id from pixel_ai_keys where user_id = ${SHARED_OWNER}
+    `;
+    const currentIds = rows.map((row) => String(row.id));
+    if (data.ids.length !== currentIds.length || data.ids.some((id) => !currentIds.includes(id))) {
+      throw new Error("Danh sách thứ tự API key không khớp với dữ liệu hiện tại.");
+    }
+    await sql.transaction(async (tx) => {
+      for (const [sortOrder, id] of data.ids.entries()) {
+        await tx`
+          update pixel_ai_keys set sort_order = ${sortOrder}, updated_at = now()
+          where id = ${id} and user_id = ${SHARED_OWNER}
+        `;
+      }
+    });
+    return { reordered: true };
+  });
+
 export const testAllPixelKeys = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .handler(async (): Promise<{
@@ -166,7 +197,7 @@ export const testAllPixelKeys = createServerFn({ method: "POST" })
     const sql = await getSql();
     const rows = await sql`
       select id, provider, key_ciphertext, key_nonce, key_auth_tag
-      from pixel_ai_keys where user_id = ${SHARED_OWNER} order by created_at
+      from pixel_ai_keys where user_id = ${SHARED_OWNER} order by sort_order, created_at
     `;
     if (rows.length === 0) return { results: [] };
     const { decryptSecret } = await import("@/lib/pixel-encryption.server");
@@ -221,7 +252,7 @@ export const savePixelPreferences = createServerFn({ method: "POST" })
         updated_at = now()
     `;
     const [keys, preferences] = await Promise.all([
-      sql`select id, provider, name, status, checked_at, key_ciphertext, key_nonce, key_auth_tag from pixel_ai_keys where user_id = ${SHARED_OWNER} order by created_at`,
+      sql`select id, provider, name, status, checked_at, sort_order, key_ciphertext, key_nonce, key_auth_tag from pixel_ai_keys where user_id = ${SHARED_OWNER} order by sort_order, created_at`,
       sql`select mandatory_rules, memories from pixel_preferences where user_id = ${SHARED_OWNER}`,
     ]);
     return {
@@ -373,7 +404,7 @@ export const sendPixelMessage = createServerFn({ method: "POST" })
     const keyRows = await sql`
       select id, provider, name, key_ciphertext, key_nonce, key_auth_tag
       from pixel_ai_keys where user_id = ${SHARED_OWNER} and status != 'inactive'
-      order by created_at
+      order by sort_order, created_at
     `;
     const aiRows = keyRows.filter((row) => isAIProvider(String((row as Record<string, unknown>).provider) as PixelKeyProvider));
     if (aiRows.length === 0) {
