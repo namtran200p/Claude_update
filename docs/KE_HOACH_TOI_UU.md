@@ -184,7 +184,17 @@ Quy tắc bắt buộc: chỉ tối ưu, GIỮ NGUYÊN đầu ra và hành vi. C
 Hãy làm BƯỚC 14: (a) rà public/sw.js (service worker) để cache đúng tài nguyên tĩnh có mã băm và không cache nhầm dữ liệu API hay trang đăng nhập; (b) nén 2 ảnh PNG ~100 KB mỗi ảnh ở public/__grok/install/assets/homescreen/ sang webp nếu trang cài PWA (/?install=1) vẫn hiển thị đúng. Kiểm tra PWA cài đặt vẫn hoạt động.
 ```
 
-## BƯỚC 15: Tách file quá dài. CHƯA LÀM (ước tính: vừa, chia ~5 lần, mỗi lần 1 file)
+## BƯỚC 15: Tách file quá dài. ĐANG LÀM (đã xong 3/5; ước tính: vừa, chia ~5 lần, mỗi lần 1 file)
+
+Theo dõi tiến độ (chỉ đánh dấu **ĐÃ XONG** sau khi tách riêng từng file và đã chạy typecheck, test, build):
+
+| # | File | Trạng thái |
+| --- | --- | --- |
+| 1 | `src/components/PixelAssistant.tsx` | ĐÃ XONG — tách giao diện hiển thị tin nhắn sang `src/components/pixel-assistant/PixelMessages.tsx`; typecheck, lint, test 184/184 và build đều đạt |
+| 2 | `src/components/forms/TxDialog.tsx` | ĐÃ XONG — tách phần chọn lô BUY T+ khi bán sang `src/components/forms/TplusLotMatcher.tsx`; typecheck, lint, test 184/184 và build đều đạt |
+| 3 | `src/components/pages/CalendarPage.tsx` | ĐÃ XONG — tách hộp Lịch sử sự kiện sang `src/components/pages/CalendarHistoryDialog.tsx`; typecheck, lint, test 184/184 và build đều đạt |
+| 4 | `src/components/pages/AssetPage.tsx` | CHƯA LÀM |
+| 5 | `src/engine/replay.ts` | CHƯA LÀM — chỉ thực hiện khi đã có đủ test chứng minh kết quả y hệt |
 
 ```
 Dự án: https://github.com/namtran200p/Claude_update (Portfolio Manager, TanStack Start + React). Đọc docs/KE_HOACH_TOI_UU.md ở repo để biết mốc đo và các bước đã làm.
