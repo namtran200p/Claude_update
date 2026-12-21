@@ -16,11 +16,15 @@ Trạng thái:
 - Bước 10: ĐÃ XONG (nhánh `optimize/step-10`, tách từ `optimize/step-9-fix2`)
 - Bước 11: ĐÃ XONG (nhánh `optimize/step-11`, sửa thêm ở `optimize/step-11-fix`)
 - Bước 12: ĐÃ XONG (nhánh `optimize/step-12`, tách từ `optimize/step-11-fix`)
-- Bước 13 đến 16: CHƯA LÀM
+- Bước 13: CHƯA LÀM
+- Bước 14: ĐÃ XONG (nhánh `optimize/step-14`, tách từ `chore/remove-grok-script`; không phụ thuộc Bước 13)
+- Bước 15, 16: CHƯA LÀM
 
 Vá bảo mật (nhánh `chore/security-patch`, tách từ `optimize/step-12`): `better-auth` 1.6.30 → 1.7.31, `vite` 8.2.2 → 8.2.6, cùng các gói `npm audit fix` sửa được; `npm audit` còn 0 cảnh báo. Gỡ `eslint-plugin-prettier` (không được cấu hình lint dùng). Đã thử với Postgres: tài khoản và phiên đăng nhập tạo từ bản cũ vẫn dùng được, schema không đổi. JS tải lúc mở Dashboard tăng khoảng 4,5 KB gzip. Đăng nhập qua Grok (không có nút trên giao diện) đổi đường callback thành `/api/auth/callback/<providerId>`; broker preview của Grok chỉ cho phép đường cũ nên có thể không còn chạy ở đó.
 
 Gỡ đăng nhập Grok (nhánh `chore/remove-grok-login`, tách từ `chore/security-patch`): bỏ plugin `genericOAuth`, popup `/auth/popup`, `providers.ts`, mã bí mật preview; bỏ hàm không ai gọi (`testPixelKey`, `upsertAsset`, `setUsdVnd`, `priceHint`, `UserButton`, `SignedIn`, `SignedOut`, `readSessionToken`, `DialogTrigger`, `DialogClose`). Giữ đăng nhập email, tên cookie, bearer/sign-out. Đã so chữ trên 11 trang (dữ liệu trống) trước và sau: giống hệt. Sau đó (nhánh `chore/remove-grok-script`, tách từ `chore/remove-grok-login`): đã gỡ script `grok.com/grok-app-builder/extensions.js` (và thẻ `grok-project-id`) khỏi phần đầu mọi trang, và xoá cầu nối xem trước (`preview-host-bridge`, `preview-embedder-origin`). Giữ nguyên PWA (manifest, icon, trang cài `?install=1`) và thẻ chia sẻ OG. HTML trang chủ giờ không còn gọi ra ngoài nào.
+
+Ghi chú Bước 14 (nhánh `optimize/step-14`): (a) `public/sw.js`: file trong `/assets/` có mã băm trong tên nên giữ kiểu "có bản lưu thì dùng luôn" (cache-first); file tĩnh khác giữ nguyên tên khi sửa (icon, ảnh nền đăng nhập, font, ảnh trang cài) nay được trả từ bản lưu ngay rồi tự làm mới ngầm (stale-while-revalidate), trước đây bị kẹt bản cũ mãi mãi. Không đụng trang, `/api/`, `/auth/`, manifest, `/sw.js`, yêu cầu không phải GET hay có `Range`. Chỉ lưu phản hồi 200 cùng nguồn, bỏ qua `no-store`/`private`; việc ghi cache đi qua `waitUntil` và có bắt lỗi. Tên cache đổi `v1` sang `v2` nên bản lưu cũ tự bị xoá. Test mới `scripts/sw.test.mjs` (9 test). (b) `ob-phone.png` 103.612 B và `ob-ipad.png` 101.843 B đổi sang webp lossless 55.656 B và 50.460 B (giảm 101.339 B); đã so từng điểm ảnh (kể cả kênh trong suốt) giống hệt bản PNG. `scripts/install-page.html` trỏ sang `.webp`.
 
 ---
 
@@ -170,7 +174,7 @@ Quy tắc bắt buộc: chỉ tối ưu, GIỮ NGUYÊN đầu ra và hành vi (m
 Hãy làm BƯỚC 13: src/lib/api/load-snapshot.ts chạy 12 truy vấn lấy toàn bộ lịch sử và mỗi lần gọi lại chạy replayPortfolio (src/engine/replay.ts) từ đầu. Hãy: (a) trước tiên đo thời gian thực tế, (b) đề xuất cách cache theo phiên bản dữ liệu (ví dụ dựa trên thời điểm cập nhật mới nhất) và cách vô hiệu hoá cache khi có thay đổi, kèm các rủi ro, rồi hỏi tôi duyệt trước khi sửa, (c) kiểm tra index DB cho các cột hay lọc/sắp xếp. Phải có bằng chứng đầu ra trước/sau giống hệt (ví dụ so sánh JSON payload của cùng một dữ liệu).
 ```
 
-## BƯỚC 14: Cache tĩnh và ảnh. CHƯA LÀM (ước tính: nhỏ)
+## BƯỚC 14: Cache tĩnh và ảnh. ĐÃ XONG (ước tính: nhỏ)
 
 ```
 Dự án: https://github.com/namtran200p/Claude_update (Portfolio Manager, TanStack Start + React). Đọc docs/KE_HOACH_TOI_UU.md ở repo để biết mốc đo và các bước đã làm.
