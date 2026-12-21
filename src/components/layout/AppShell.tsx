@@ -66,6 +66,7 @@ const NAV_TOOLS = [
 ] as const;
 
 const NAV_SETTINGS = [{ to: "/settings", label: "Settings", icon: Settings }] as const;
+const APP_VERSION = "ver 1.0.0";
 
 const StableOutlet = memo(function StableOutlet() {
   return <Outlet />;
@@ -284,9 +285,10 @@ export function AppShell() {
           <div className="mt-3 border-t border-white/10 pt-2">
             {renderItems(NAV_SETTINGS)}
             <div className="mt-1 flex items-center gap-1 px-2 py-1">
-              <span className="min-w-0 flex-1 truncate px-1 text-xs text-white/55" title={email}>
-                {email}
-              </span>
+              <div className="min-w-0 flex-1 px-1">
+                <p className="truncate text-xs text-white/55" title={email}>{email}</p>
+                <p className="text-[11px] text-white/35">{APP_VERSION}</p>
+              </div>
               <Tooltip content="Đăng xuất">
                 <button
                   type="button"

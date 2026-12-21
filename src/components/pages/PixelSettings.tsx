@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Check, ChevronDown, CircleAlert, CircleCheck, LoaderCircle, Pencil, Plus, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronRight, CircleAlert, CircleCheck, LoaderCircle, Pencil, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { CollapsibleCard } from "@/components/ui/card";
@@ -37,6 +37,8 @@ type KeyEditorProps = {
   onSave: (name: string, value: string | undefined, provider: PixelKeyProvider) => void;
   onCancel: () => void;
 };
+
+type PixelKeyCheckResult = Awaited<ReturnType<typeof testAllPixelKeys>>["results"][number];
 
 function suggestKeyName(provider: PixelKeyProvider, existingKeys: PixelKeyMetadata[]): string {
   const providerLabel = PIXEL_KEY_PROVIDERS.find((item) => item.value === provider)?.label ?? provider;
@@ -277,6 +279,8 @@ export function PixelSettings() {
   const [preferenceStatus, setPreferenceStatus] = useState<"saved" | "saving" | "error">("saved");
   const [adding, setAdding] = useState(false);
   const [testingAll, setTestingAll] = useState(false);
+  const [lastCheckResults, setLastCheckResults] = useState<PixelKeyCheckResult[]>([]);
+  const [reportOpen, setReportOpen] = useState(false);
   const [unlocked, setUnlocked] = useState(false);
   const [editingSection, setEditingSection] = useState<"api" | "rules" | null>(null);
   const saveKeyMut = useMutation({
@@ -477,39 +481,52 @@ export function PixelSettings() {
                   {adding ? <X /> : <Plus />}{adding ? "Đóng" : "Thêm key"}
                 </Button>
                 {keys.length > 0 && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={testingAll}
-                    onClick={async () => {
-                      setTestingAll(true);
-                      try {
-                        const { results } = await testAllPixelKeys();
-                        await qc.invalidateQueries({ queryKey: PIXEL_SETTINGS_QUERY_KEY });
-                        const active = results.filter((r) => r.status === "active").length;
-                        const inactive = results.filter((r) => r.status === "inactive").length;
-                        const failed = results.filter((r) => r.status === null);
-                        if (active === results.length) toast.success(`Tất cả ${active} key đều hoạt động`);
-                        else {
-                          const failedNames = failed.map((result) => {
-                            const keyName = keys.find((key) => key.id === result.id)?.name ?? result.id;
-                            return `${keyName}: ${result.error ?? "không xác định được nguyên nhân"}`;
-                          });
-                          toast.error(
-                            `${active} hoạt động, ${inactive} không hoạt động, ${failed.length} chưa kiểm tra được`,
-                            failedNames.length ? { description: failedNames.join(" · ") } : undefined,
-                          );
+                  <div className="flex items-center gap-1">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={testingAll}
+                      onClick={async () => {
+                        setTestingAll(true);
+                        try {
+                          const { results } = await testAllPixelKeys();
+                          setLastCheckResults(results);
+                          await qc.invalidateQueries({ queryKey: PIXEL_SETTINGS_QUERY_KEY });
+                          const active = results.filter((r) => r.status === "active").length;
+                          const inactive = results.filter((r) => r.status === "inactive").length;
+                          const failed = results.filter((r) => r.status === null);
+                          if (active === results.length) toast.success(`Tất cả ${active} key đều hoạt động`);
+                          else {
+                            const failedNames = failed.map((result) => {
+                              const keyName = keys.find((key) => key.id === result.id)?.name ?? result.id;
+                              return `${keyName}: ${result.error ?? "không xác định được nguyên nhân"}`;
+                            });
+                            toast.error(
+                              `${active} hoạt động, ${inactive} không hoạt động, ${failed.length} chưa kiểm tra được`,
+                              failedNames.length ? { description: failedNames.join(" · ") } : undefined,
+                            );
+                          }
+                        } catch (error) {
+                          toast.error(error instanceof Error ? error.message : "Không thể kiểm tra");
+                        } finally {
+                          setTestingAll(false);
                         }
-                      } catch (error) {
-                        toast.error(error instanceof Error ? error.message : "Không thể kiểm tra");
-                      } finally {
-                        setTestingAll(false);
-                      }
-                    }}
-                  >
-                    {testingAll ? <LoaderCircle className="animate-spin" /> : <CircleCheck />} Kiểm tra
-                  </Button>
+                      }}
+                    >
+                      {testingAll ? <LoaderCircle className="animate-spin" /> : <CircleCheck />} Kiểm tra
+                    </Button>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="outline"
+                      aria-label="Xem báo cáo kiểm tra API"
+                      disabled={lastCheckResults.length === 0}
+                      onClick={() => setReportOpen(true)}
+                    >
+                      <ChevronRight />
+                    </Button>
+                  </div>
                 )}
               </div>
               {adding && (
@@ -612,6 +629,54 @@ export function PixelSettings() {
                 >
                   {savePrefMut.isPending ? <LoaderCircle className="animate-spin" /> : <Check />} Lưu
                 </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+      <Dialog open={reportOpen} onOpenChange={setReportOpen}>
+        <DialogContent title="Báo cáo kiểm tra API" className="max-w-xl">
+          {lastCheckResults.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Chưa có kết quả kiểm tra.</p>
+          ) : (
+            <div className="space-y-3">
+              <div className="flex flex-wrap gap-2 text-xs">
+                <span className="rounded-full bg-profit/10 px-2.5 py-1 text-profit">
+                  {lastCheckResults.filter((result) => result.status === "active").length} hoạt động
+                </span>
+                <span className="rounded-full bg-loss/10 px-2.5 py-1 text-loss">
+                  {lastCheckResults.filter((result) => result.status === "inactive").length} không hoạt động
+                </span>
+                <span className="rounded-full bg-muted px-2.5 py-1 text-muted-foreground">
+                  {lastCheckResults.filter((result) => result.status === null).length} chưa kiểm tra được
+                </span>
+              </div>
+              <div className="space-y-2">
+                {lastCheckResults.map((result) => {
+                  const key = keys.find((item) => item.id === result.id);
+                  const statusLabel = result.status === "active"
+                    ? "Hoạt động"
+                    : result.status === "inactive"
+                      ? "Không hoạt động"
+                      : "Không kiểm tra được";
+                  return (
+                    <div key={result.id} className="rounded-lg border border-border/70 px-3 py-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-sm font-medium">{key?.name ?? result.id}</span>
+                        <span className={`text-xs ${result.status === "active" ? "text-profit" : result.status === "inactive" ? "text-loss" : "text-muted-foreground"}`}>
+                          {statusLabel}
+                        </span>
+                      </div>
+                      {key && <p className="mt-1 text-xs text-muted-foreground">{key.provider}</p>}
+                      {result.error && <p className="mt-1 text-xs text-loss">{result.error}</p>}
+                      {result.checkedAt && (
+                        <p className="mt-1 text-[11px] text-muted-foreground">
+                          {new Date(result.checkedAt).toLocaleString("vi-VN")}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}
