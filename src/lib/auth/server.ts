@@ -182,6 +182,8 @@ const grokOAuthPlugin = authConfigured
         // completing) OAuth does not wait on a broker discovery fetch.
         authorizationUrl: grokAuthorizationUrl,
         tokenUrl: grokTokenUrl,
+        // 1.7 bật PKCE mặc định; giữ tắt như trước.
+        pkce: false,
         userInfoUrl: grokUserInfoUrl,
         scopes: ["openid", "profile", "email"],
         // `prompt: "login"` forces the broker to re-authenticate against the

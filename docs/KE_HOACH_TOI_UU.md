@@ -18,6 +18,8 @@ Trạng thái:
 - Bước 12: ĐÃ XONG (nhánh `optimize/step-12`, tách từ `optimize/step-11-fix`)
 - Bước 13 đến 16: CHƯA LÀM
 
+Vá bảo mật (nhánh `chore/security-patch`, tách từ `optimize/step-12`): `better-auth` 1.6.30 → 1.7.31, `vite` 8.2.2 → 8.2.6, cùng các gói `npm audit fix` sửa được; `npm audit` còn 0 cảnh báo. Gỡ `eslint-plugin-prettier` (không được cấu hình lint dùng). Đã thử với Postgres: tài khoản và phiên đăng nhập tạo từ bản cũ vẫn dùng được, schema không đổi. JS tải lúc mở Dashboard tăng khoảng 4,5 KB gzip. Đăng nhập qua Grok (không có nút trên giao diện) đổi đường callback thành `/api/auth/callback/<providerId>`; broker preview của Grok chỉ cho phép đường cũ nên có thể không còn chạy ở đó.
+
 ---
 
 ## BƯỚC 1: Đo mốc ban đầu. ĐÃ XONG
