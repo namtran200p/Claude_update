@@ -10,6 +10,7 @@ const keyIdSchema = z.string().min(1).max(100);
 /** Tra cứu web (Tavily rồi đọc trang bằng Jina) chờ tối đa chừng này. */
 const WEB_SEARCH_TIMEOUT_MS = 10_000;
 const SHARED_OWNER = "shared";
+const MAX_CONCURRENT_KEY_CHECKS = 5;
 const isAIProvider = (provider: PixelKeyProvider): provider is AIKeyProvider =>
   provider === "gemini" || provider === "groq" || provider === "openrouter";
 const isSearchProvider = (provider: PixelKeyProvider): provider is SearchKeyProvider =>
@@ -201,37 +202,49 @@ export const testAllPixelKeys = createServerFn({ method: "POST" })
     `;
     if (rows.length === 0) return { results: [] };
     const { decryptSecret } = await import("@/lib/pixel-encryption.server");
-    const results: { id: string; status: GeminiKeyStatus | null; checkedAt: string | null; error?: string }[] = [];
-    for (const raw of rows) {
-      const row = raw as Record<string, unknown>;
-      try {
-        const provider = String(row.provider) as PixelKeyProvider;
-        const key = decryptSecret({
-          ciphertext: String(row.key_ciphertext),
-          nonce: String(row.key_nonce),
-          authTag: String(row.key_auth_tag),
-        });
-        const active = isAIProvider(provider)
-          ? await (await import("@/lib/pixel-ai.server")).checkAIKey(provider, key)
-          : isSearchProvider(provider)
-            ? await (await import("@/lib/pixel-search.server")).checkSearchKey(provider, key)
-            : false;
-        const checkedAt = new Date().toISOString();
-        const status: GeminiKeyStatus = active ? "active" : "inactive";
-        await sql`
-          update pixel_ai_keys set status = ${status}, checked_at = ${checkedAt}, updated_at = now()
-          where id = ${String(row.id)} and user_id = ${SHARED_OWNER}
-        `;
-        results.push({ id: String(row.id), status, checkedAt });
-      } catch (error) {
-        results.push({
-          id: String(row.id),
-          status: null,
-          checkedAt: null,
-          error: error instanceof Error ? error.message : "Không xác định được nguyên nhân",
-        });
+    const results = new Array<{ id: string; status: GeminiKeyStatus | null; checkedAt: string | null; error?: string }>(rows.length);
+    let nextIndex = 0;
+    const checkNextKey = async () => {
+      while (nextIndex < rows.length) {
+        const index = nextIndex;
+        nextIndex += 1;
+        const row = rows[index] as Record<string, unknown>;
+        const id = String(row.id);
+        try {
+          const provider = String(row.provider) as PixelKeyProvider;
+          const key = decryptSecret({
+            ciphertext: String(row.key_ciphertext),
+            nonce: String(row.key_nonce),
+            authTag: String(row.key_auth_tag),
+          });
+          const active = isAIProvider(provider)
+            ? await (await import("@/lib/pixel-ai.server")).checkAIKey(provider, key)
+            : isSearchProvider(provider)
+              ? await (await import("@/lib/pixel-search.server")).checkSearchKey(provider, key)
+              : false;
+          const checkedAt = new Date().toISOString();
+          const status: GeminiKeyStatus = active ? "active" : "inactive";
+          await sql`
+            update pixel_ai_keys set status = ${status}, checked_at = ${checkedAt}, updated_at = now()
+            where id = ${id} and user_id = ${SHARED_OWNER}
+          `;
+          results[index] = { id, status, checkedAt };
+        } catch (error) {
+          results[index] = {
+            id,
+            status: null,
+            checkedAt: null,
+            error: error instanceof Error ? error.message : "Không xác định được nguyên nhân",
+          };
+        }
       }
-    }
+    };
+    await Promise.all(
+      Array.from(
+        { length: Math.min(MAX_CONCURRENT_KEY_CHECKS, rows.length) },
+        () => checkNextKey(),
+      ),
+    );
     return { results };
   });
 
