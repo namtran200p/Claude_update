@@ -11,8 +11,7 @@ const NavCapitalChartCanvas = lazy(() => import("./NavCapitalChartCanvas"));
 
 type Point = NavPoint;
 
-function buildHistory(ledger: LedgerSnapshot, months = 6): Point[] {
-  const end = todayYmd();
+function buildHistory(ledger: LedgerSnapshot, end: string, months = 6): Point[] {
   const startDate = ymd(subMonths(toDate(end), months));
   const dateSet = new Set<string>();
   for (const c of ledger.capital) {
@@ -56,7 +55,9 @@ export function NavCapitalChart({
   ledger: LedgerSnapshot;
   usdVnd: number;
 }) {
-  const data = useMemo(() => buildHistory(ledger, 6), [ledger]);
+  // Sang ngày mới thì tính lại, dù dữ liệu không đổi.
+  const today = todayYmd();
+  const data = useMemo(() => buildHistory(ledger, today, 6), [ledger, today]);
   const [isMobile, setIsMobile] = useState(false);
   // Chỉ vẽ biểu đồ sau khi trang đã chạy trên trình duyệt: server và lần vẽ đầu luôn giống nhau (khung chờ).
   const [mounted, setMounted] = useState(false);

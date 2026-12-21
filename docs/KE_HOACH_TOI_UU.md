@@ -14,7 +14,8 @@ Trạng thái:
 - Bước 8: ĐÃ XONG (nhánh `optimize/step-8`, tách từ `optimize/step-6`)
 - Bước 9: ĐÃ XONG, làm phần lỗ đen (nhánh `optimize/step-9`, tách từ `optimize/step-8`)
 - Bước 10: ĐÃ XONG (nhánh `optimize/step-10`, tách từ `optimize/step-9-fix2`)
-- Bước 11 đến 16: CHƯA LÀM
+- Bước 11: ĐÃ XONG (nhánh `optimize/step-11`, sửa thêm ở `optimize/step-11-fix`)
+- Bước 12 đến 16: CHƯA LÀM
 
 ---
 
@@ -118,7 +119,15 @@ Quy tắc bắt buộc: chỉ tối ưu, GIỮ NGUYÊN đầu ra và hành vi. C
 Hãy làm BƯỚC 10: src/components/PixelAssistant.tsx (dòng ~393) đang gọi lại API mỗi 10 giây ngay cả khi khung chat đóng, và src/components/pages/PixelSettings.tsx (dòng ~205) cũng gọi mỗi 10 giây. Hãy chỉ gọi định kỳ khi khung/trang đó đang mở và tab đang hiển thị, đồng thời gọi lại ngay một lần khi mở. Dữ liệu người dùng thấy (lịch sử chat, cài đặt Pixel) phải cập nhật đúng như trước.
 ```
 
-## BƯỚC 11: Giảm vẽ lại thừa. CHƯA LÀM (ước tính: vừa, cẩn thận)
+## BƯỚC 11: Giảm vẽ lại thừa. ĐÃ XONG
+
+Đã làm: (a) trong `AppShell`, nội dung trang (`Outlet`) không còn bị vẽ lại khi state của khung ngoài đổi (các phần khác của khung vẫn vẽ lại như cũ); (b) `HoldingsTable`, `AllocChart`, `BrokerPieChart` dùng `memo`, dữ liệu truyền vào từ Dashboard và trang tài sản được giữ ổn định; (c) `NavCapitalChart` chỉ tính lại lịch sử khi dữ liệu đổi hoặc sang ngày mới; (d) `openLots` trong `TxDialog` dùng `useMemo`, hết cảnh báo lint.
+
+Khác biệt nội bộ đã biết ở (d): mở lại form sửa một lệnh Bán, form có thể còn giữ mã của lô mua đã bán hết (bản cũ tự xoá). Theo code thì không ảnh hưởng số liệu: khi lưu, lô không còn mở bị bỏ qua, và sửa lệnh Bán thì server giữ nguyên các lô đã ghép.
+
+typecheck, lint sạch, build chạy được, test 172/176. Chưa thử trên trình duyệt thật: cần tự tạo lệnh Bán có chọn lô T+; mở, đóng rồi mở lại form sửa một lệnh Bán cũ; đổi VND/USD và bộ lọc VPS/SSI ở Dashboard, Stock, Crypto.
+
+(Khối lệnh gốc giữ lại bên dưới để tham khảo.)
 
 ```
 Dự án: https://github.com/namtran200p/Claude_update (Portfolio Manager, TanStack Start + React). Đọc docs/KE_HOACH_TOI_UU.md ở repo để biết mốc đo và các bước đã làm.
