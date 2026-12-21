@@ -18,7 +18,8 @@ Trạng thái:
 - Bước 12: ĐÃ XONG (nhánh `optimize/step-12`, tách từ `optimize/step-11-fix`)
 - Bước 13: CHƯA LÀM
 - Bước 14: ĐÃ XONG (nhánh `optimize/step-14`, tách từ `chore/remove-grok-script`; không phụ thuộc Bước 13)
-- Bước 15: ĐÃ XONG (5/5 file). Bước 16: CHƯA LÀM
+- Bước 15: ĐÃ XONG (5/5 file, nhánh `optimize/step-15-pixel-assistant`)
+- Bước 16: ĐÃ XONG (nhánh `optimize/step-16`)
 
 Vá bảo mật (nhánh `chore/security-patch`, tách từ `optimize/step-12`): `better-auth` 1.6.30 → 1.7.31, `vite` 8.2.2 → 8.2.6, cùng các gói `npm audit fix` sửa được; `npm audit` còn 0 cảnh báo. Gỡ `eslint-plugin-prettier` (không được cấu hình lint dùng). Đã thử với Postgres: tài khoản và phiên đăng nhập tạo từ bản cũ vẫn dùng được, schema không đổi. JS tải lúc mở Dashboard tăng khoảng 4,5 KB gzip. Đăng nhập qua Grok (không có nút trên giao diện) đổi đường callback thành `/api/auth/callback/<providerId>`; broker preview của Grok chỉ cho phép đường cũ nên có thể không còn chạy ở đó.
 
@@ -206,7 +207,7 @@ Quy tắc bắt buộc: chỉ tối ưu, GIỮ NGUYÊN đầu ra và hành vi. C
 Hãy làm BƯỚC 15, CHỈ MỘT FILE mỗi lần. Thứ tự: (1) src/components/PixelAssistant.tsx (1307 dòng), (2) src/components/forms/TxDialog.tsx (1213 dòng), (3) src/components/pages/CalendarPage.tsx (817 dòng), (4) src/components/pages/AssetPage.tsx (760 dòng), (5) src/engine/replay.ts (1077 dòng, engine tính tiền, CHỈ tách khi đã có đủ test chứng minh kết quả y hệt, nếu thiếu test thì hỏi tôi). Lần này hãy làm file số: [GHI SỐ VÀO ĐÂY]. Chỉ chuyển code sang file mới (tách hook, tách phần giao diện con), không đổi logic. Báo tôi file nào đã tách xong để lần sau làm file kế tiếp.
 ```
 
-## BƯỚC 16: Rà soát cuối. CHƯA LÀM (ước tính: nhỏ)
+## BƯỚC 16: Rà soát cuối. ĐÃ XONG (ước tính: nhỏ)
 
 ```
 Dự án: https://github.com/namtran200p/Claude_update (Portfolio Manager, TanStack Start + React). Đọc docs/KE_HOACH_TOI_UU.md ở repo để biết mốc đo và các bước đã làm.
@@ -215,3 +216,20 @@ Quy tắc bắt buộc: chỉ kiểm tra, GIỮ NGUYÊN đầu ra và hành vi. 
 
 Hãy làm BƯỚC 16: chạy lại typecheck, lint, test, build; so kích thước bundle với mốc đo ở docs/KE_HOACH_TOI_UU.md (trước: 1.435.144 byte JS, ~424.939 gzip) và lập bảng trước/sau; rà các chỗ còn sót (import thừa, file không dùng, console.log); cập nhật README và docs cho đúng thực tế; tóm tắt cho tôi những gì đã thay đổi và những gì cần tôi tự kiểm tra bằng mắt trên web (danh sách các trang/chức năng nên bấm thử).
 ```
+
+### Kết quả Bước 16 (21/12/2026)
+
+So `main` (commit `91499db`) với bản sau Bước 15, cùng một cách đo (gzip mức 9 nên số gzip lệch nhẹ so với mốc cũ):
+
+| Đo | main | Sau tối ưu | Thay đổi |
+| --- | --- | --- | --- |
+| Toàn bộ JS | 1.437.046 (441.746 gzip) | 1.374.047 (433.325 gzip) | -4% |
+| JS mở trang Dashboard | 1.240.316 (381.870) | 657.669 (221.114) | -47% |
+| JS mở trang Stock | 877.014 (282.818) | 635.259 (211.951) | -28% |
+| JS mở trang Login | 535.230 (170.483) | 454.900 (149.272) | -15% |
+| CSS | 108.099 (19.565) | 109.165 (19.185) | +1% (gồm khai báo font tự host) |
+
+- typecheck, lint sạch; build đạt; test 182/186, 4 fail có sẵn (template app-env/auth); `npm audit` 0 cảnh báo.
+- Mở 13 trang trên bản dev, tắt đăng nhập, dữ liệu trống: chữ giống `main`, không lỗi trang.
+- Không còn `console.log`/`debugger` trong `src`. Công cụ `knip` còn liệt kê vài file/hàm không dùng; phần lớn là báo nhầm (`sw.js`, middleware, script), nên không xoá.
+- Bước 13 (giảm tải server) CHƯA LÀM.

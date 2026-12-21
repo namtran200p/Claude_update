@@ -55,9 +55,7 @@ DATABASE_URL=postgres://...
 BETTER_AUTH_URL=https://ten-mien-production-cua-ban.vercel.app
 BETTER_AUTH_SECRET=<chuoi-ngau-nhien-dai>
 VITE_AUTH_ENABLED=true
-GROK_AUTH_ISSUER=https://...
-GROK_AUTH_CLIENT_ID=...
-GROK_AUTH_CLIENT_SECRET=...
+ALLOWED_SIGNUP_EMAILS=ban@example.com
 ```
 
 `BETTER_AUTH_URL` phải là origin đầy đủ, không có dấu `/` cuối, và phải đúng
@@ -66,9 +64,9 @@ Code cũng tự tin các URL runtime của Vercel (`VERCEL_URL`, `VERCEL_BRANCH_
 và `VERCEL_PROJECT_PRODUCTION_URL`) để các deployment preview không bị lỗi
 `Invalid origin`.
 
-Auth (Google, X, email) dùng biến môi trường Better Auth — không commit file `.env`.
-Trong trang cấu hình broker OAuth, callback URL cần trỏ tới:
-`https://<domain>/api/auth/oauth2/callback/<providerId>`.
+Đăng nhập chỉ bằng email và mật khẩu (Better Auth). Chỉ các email trong
+`ALLOWED_SIGNUP_EMAILS` (cách nhau bằng dấu phẩy) mới tạo được tài khoản; để
+trống thì không ai đăng ký được. Không commit file `.env`.
 
 ### Pixel AI
 

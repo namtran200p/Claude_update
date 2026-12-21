@@ -23,14 +23,23 @@ textgrok/
     │       ├── bank.tsx           /bank
     │       ├── tplus.tsx          /tplus
     │       ├── reports.tsx        /reports
+    │       ├── calendar.tsx       /calendar
+    │       ├── simulation.tsx     /simulation
+    │       ├── profile.tsx        /profile
     │       └── settings.tsx       /settings
     ├── components/
     │   ├── pages/                 màn hình từng tab
     │   ├── forms/                 dialog Nạp vốn / Giao dịch / Bank
+    │   ├── pixel-assistant/       phần hiển thị tin nhắn của Pixel
     │   ├── layout/AppShell.tsx    sidebar + header
     │   └── ui/                    button, card, table...
     ├── engine/                    lõi tính toán
-    │   ├── replay.ts              rebuild holdings, P&L, T+
+    │   ├── replay.ts              chạy timeline, tính NAV và tổng hợp
+    │   ├── replay-capital.ts      vốn gốc nạp / rút
+    │   ├── replay-positions.ts    vị thế, giá vốn, hàm dùng chung
+    │   ├── replay-transactions.ts áp lệnh mua / bán / cổ tức, khớp T+
+    │   ├── replay-corporate-actions.ts  cổ tức, quyền mua theo sự kiện
+    │   ├── replay-holdings.ts     danh sách mã đang giữ và thẻ T+
     │   ├── bank.ts                sổ tiết kiệm, tái tục
     │   ├── money.ts               parse giá 13.5 = 13.500₫
     │   └── types.ts
