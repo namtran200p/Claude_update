@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronRight, CircleAlert, CircleCheck, LoaderCircle, Pencil, Plus, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronRight, CircleCheck, CircleHelp, CircleX, LoaderCircle, Pencil, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { CollapsibleCard } from "@/components/ui/card";
@@ -185,6 +185,7 @@ function KeyEditor({
 function KeyRow({
   item,
   allKeys,
+  checkStatus,
   canMoveUp,
   canMoveDown,
   onMove,
@@ -193,6 +194,7 @@ function KeyRow({
 }: {
   item: PixelKeyMetadata;
   allKeys: PixelKeyMetadata[];
+  checkStatus?: PixelKeyMetadata["status"] | null;
   canMoveUp: boolean;
   canMoveDown: boolean;
   onMove: (direction: "up" | "down") => void;
@@ -200,11 +202,12 @@ function KeyRow({
   onDelete: (id: string) => void;
 }) {
   const [editing, setEditing] = useState(false);
-  const status = item.status === "active"
-    ? { label: "Đang hoạt động", className: "text-profit", icon: <CircleCheck className="h-3.5 w-3.5" /> }
-    : item.status === "inactive"
-      ? { label: "Không hoạt động", className: "text-loss", icon: <CircleAlert className="h-3.5 w-3.5" /> }
-      : { label: "Chưa kiểm tra", className: "text-muted-foreground", icon: <span className="h-2 w-2 rounded-full bg-muted-foreground/50" /> };
+  const statusValue = checkStatus === null ? "untested" : checkStatus ?? item.status;
+  const status = statusValue === "active"
+    ? { label: "Đang hoạt động", className: "text-profit", icon: <CircleCheck className="h-4 w-4" /> }
+    : statusValue === "inactive"
+      ? { label: "Không hoạt động", className: "text-loss", icon: <CircleX className="h-4 w-4" /> }
+      : { label: "Chưa kiểm tra", className: "text-muted-foreground", icon: <CircleHelp className="h-4 w-4" /> };
 
   if (editing) {
     return (
@@ -225,11 +228,18 @@ function KeyRow({
   }
 
   return (
-    <div className={`flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border/50 bg-background/30 px-3 py-2 ${item.status === "active" ? "border-l-2 border-l-profit" : item.status === "inactive" ? "border-l-2 border-l-loss" : ""}`}>
+    <div className={`flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border/50 bg-background/30 px-3 py-2 ${statusValue === "active" ? "border-l-2 border-l-profit" : statusValue === "inactive" ? "border-l-2 border-l-loss" : ""}`}>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="truncate text-sm font-medium">{item.name}</span>
-          <span className={`inline-flex items-center gap-1 text-[11px] ${status.className}`}>{status.icon}{status.label}</span>
+          <span
+            className={`inline-flex items-center ${status.className}`}
+            role="img"
+            aria-label={status.label}
+            title={status.label}
+          >
+            {status.icon}
+          </span>
         </div>
         <p className="mt-0.5 font-mono text-xs text-muted-foreground">{item.hint}</p>
       </div>
@@ -286,6 +296,8 @@ export function PixelSettings() {
   const saveKeyMut = useMutation({
     mutationFn: (input: Parameters<typeof savePixelKey>[0]) => savePixelKey(input),
     onSuccess: (key) => {
+      setLastCheckResults([]);
+      setReportOpen(false);
       qc.setQueryData<PixelSettingsPayload>(PIXEL_SETTINGS_QUERY_KEY, (current) => current
         ? {
             ...current,
@@ -301,6 +313,8 @@ export function PixelSettings() {
   const deleteKeyMut = useMutation({
     mutationFn: (input: Parameters<typeof deletePixelKey>[0]) => deletePixelKey(input),
     onSuccess: (_result, input) => {
+      setLastCheckResults([]);
+      setReportOpen(false);
       qc.setQueryData<PixelSettingsPayload>(PIXEL_SETTINGS_QUERY_KEY, (current) => current
         ? { ...current, keys: current.keys.filter((item) => item.id !== input.data.id) }
         : current);
@@ -565,6 +579,7 @@ export function PixelSettings() {
                         key={item.id}
                         item={item}
                         allKeys={keys}
+                        checkStatus={lastCheckResults.find((result) => result.id === item.id)?.status}
                         canMoveUp={keyIndex > 0}
                         canMoveDown={keyIndex < providerKeys.length - 1}
                         onMove={(direction) => moveKey(providerValue, item.id, direction)}
