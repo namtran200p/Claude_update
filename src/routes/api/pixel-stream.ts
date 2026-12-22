@@ -72,6 +72,12 @@ export const Route = createFileRoute("/api/pixel-stream")({
                 },
                 onKeyStatus: updatePixelKeyStatus,
               });
+              await persistPixelExchange({
+                conversationId: prepared.conversationId,
+                prompt: parsed.data.prompt,
+                answer: reply.answer,
+                webSources: prepared.webSources,
+              });
               controller.enqueue(
                 sseEvent(encoder, "done", {
                   conversationId: prepared.conversationId,
@@ -93,14 +99,6 @@ export const Route = createFileRoute("/api/pixel-stream")({
                 }),
               );
               controller.close();
-              void persistPixelExchange({
-                conversationId: prepared.conversationId,
-                prompt: parsed.data.prompt,
-                answer: reply.answer,
-                webSources: prepared.webSources,
-              }).catch((error) => {
-                console.error("[pixel-stream] không lưu được hội thoại", error);
-              });
             } catch (error) {
               if (signal.aborted) {
                 controller.close();
