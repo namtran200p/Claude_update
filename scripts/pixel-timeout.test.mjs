@@ -105,10 +105,50 @@ test("OpenRouter hạ max_tokens khi tài khoản không đủ credits", async (
   });
   const reply = await ai.askWithKeys({
     ...baseArgs,
+    prompt: "Hãy phân tích chi tiết rủi ro của danh mục.",
+    history: [{ role: "user", content: "Hãy phân tích chi tiết rủi ro của danh mục." }],
     keys: [{ id: "k1", name: "OpenRouter", provider: "openrouter", value: "x" }],
   });
   assert.equal(reply.answer, "Trả lời từ OpenRouter");
   assert.deepEqual(requestedTokens, [2048, 1024]);
+});
+
+test("câu hỏi đơn giản dùng max_tokens 1024", async () => {
+  const requestedTokens = [];
+  globalThis.fetch = /** @type {any} */ ((/** @type {string} */ _url, /** @type {RequestInit} */ init) => {
+    const body = JSON.parse(String(init.body));
+    requestedTokens.push(body.max_tokens);
+    return Promise.resolve(json({ choices: [{ message: { content: "Xin chào!" }, finish_reason: "stop" }] }));
+  });
+  const reply = await ai.askWithKeys({
+    ...baseArgs,
+    keys: [{ id: "k1", name: "OpenRouter", provider: "openrouter", value: "x" }],
+  });
+  assert.equal(reply.answer, "Xin chào!");
+  assert.deepEqual(requestedTokens, [1024]);
+});
+
+test("streamWithKeys ghép từng chunk SSE thành câu trả lời", async () => {
+  const chunks = [];
+  const sse = [
+    'data: {"candidates":[{"content":{"parts":[{"text":"Xin "}]}}]}',
+    "",
+    'data: {"candidates":[{"content":{"parts":[{"text":"chào!"}]}}]}',
+    "",
+    "",
+  ].join("\n");
+  globalThis.fetch = /** @type {any} */ (() =>
+    Promise.resolve(new Response(sse, {
+      status: 200,
+      headers: { "Content-Type": "text/event-stream" },
+    })));
+  const reply = await ai.streamWithKeys({
+    ...baseArgs,
+    keys: [{ id: "k1", name: "Gemini", provider: "gemini", value: "x" }],
+    onChunk: (text) => chunks.push(text),
+  });
+  assert.equal(reply.answer, "Xin chào!");
+  assert.deepEqual(chunks, ["Xin ", "chào!"]);
 });
 
 test("người dùng bấm huỷ thì dừng ngay, không chuyển sang key kế", async () => {

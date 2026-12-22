@@ -25,6 +25,7 @@ import { Route as AppStockRouteImport } from './routes/_app/stock'
 import { Route as AppTplusRouteImport } from './routes/_app/tplus'
 import { Route as ApiDcdsNavRouteImport } from './routes/api/dcds-nav'
 import { Route as ApiLoginThemeRouteImport } from './routes/api/login-theme'
+import { Route as ApiPixelStreamRouteImport } from './routes/api/pixel-stream'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 
 const AppRoute = AppRouteImport.update({
@@ -106,6 +107,11 @@ const ApiLoginThemeRoute = ApiLoginThemeRouteImport.update({
   path: '/api/login-theme',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPixelStreamRoute = ApiPixelStreamRouteImport.update({
+  id: '/api/pixel-stream',
+  path: '/api/pixel-stream',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
@@ -128,6 +134,7 @@ export interface FileRoutesByFullPath {
   '/tplus': typeof AppTplusRoute
   '/api/dcds-nav': typeof ApiDcdsNavRoute
   '/api/login-theme': typeof ApiLoginThemeRoute
+  '/api/pixel-stream': typeof ApiPixelStreamRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRoutesByTo {
@@ -145,6 +152,7 @@ export interface FileRoutesByTo {
   '/tplus': typeof AppTplusRoute
   '/api/dcds-nav': typeof ApiDcdsNavRoute
   '/api/login-theme': typeof ApiLoginThemeRoute
+  '/api/pixel-stream': typeof ApiPixelStreamRoute
   '/': typeof AppIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
@@ -165,6 +173,7 @@ export interface FileRoutesById {
   '/_app/tplus': typeof AppTplusRoute
   '/api/dcds-nav': typeof ApiDcdsNavRoute
   '/api/login-theme': typeof ApiLoginThemeRoute
+  '/api/pixel-stream': typeof ApiPixelStreamRoute
   '/_app/': typeof AppIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
@@ -186,6 +195,7 @@ export interface FileRouteTypes {
     | '/tplus'
     | '/api/dcds-nav'
     | '/api/login-theme'
+    | '/api/pixel-stream'
     | '/api/auth/$'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -203,6 +213,7 @@ export interface FileRouteTypes {
     | '/tplus'
     | '/api/dcds-nav'
     | '/api/login-theme'
+    | '/api/pixel-stream'
     | '/'
     | '/api/auth/$'
   id:
@@ -222,6 +233,7 @@ export interface FileRouteTypes {
     | '/_app/tplus'
     | '/api/dcds-nav'
     | '/api/login-theme'
+    | '/api/pixel-stream'
     | '/_app/'
     | '/api/auth/$'
   fileRoutesById: FileRoutesById
@@ -231,6 +243,7 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   ApiDcdsNavRoute: typeof ApiDcdsNavRoute
   ApiLoginThemeRoute: typeof ApiLoginThemeRoute
+  ApiPixelStreamRoute: typeof ApiPixelStreamRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
 
@@ -348,6 +361,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiLoginThemeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/pixel-stream': {
+      id: '/api/pixel-stream'
+      path: '/api/pixel-stream'
+      fullPath: '/api/pixel-stream'
+      preLoaderRoute: typeof ApiPixelStreamRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
@@ -395,6 +415,7 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   ApiDcdsNavRoute: ApiDcdsNavRoute,
   ApiLoginThemeRoute: ApiLoginThemeRoute,
+  ApiPixelStreamRoute: ApiPixelStreamRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
 }
 export const routeTree = rootRouteImport

@@ -7,8 +7,10 @@ const OPENAI_COMPATIBLE: Record<Exclude<AIKeyProvider, "gemini">, { endpoint: st
   groq: { endpoint: "https://api.groq.com/openai/v1", model: "openai/gpt-oss-120b" },
   openrouter: { endpoint: "https://openrouter.ai/api/v1", model: "openai/gpt-4o-mini" },
 };
-const OPENROUTER_INITIAL_MAX_TOKENS = 2_048;
-const OPENROUTER_RETRY_MAX_TOKENS = 2_442;
+const DEFAULT_MAX_OUTPUT_TOKENS = 2_048;
+const SIMPLE_MAX_OUTPUT_TOKENS = 1_024;
+const CHAT_HISTORY_MESSAGES = 4;
+const MEMORY_SUGGESTION_MARKER = "[[PIXEL_MEMORY_SUGGESTION]]";
 
 /** Mỗi lượt gọi AI chờ tối đa chừng này; quá thì bỏ key đó và thử key kế tiếp. */
 export const AI_REQUEST_TIMEOUT_MS = 30_000;
@@ -18,7 +20,11 @@ type GeminiResponse = ApiError & {
   candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[];
 };
 type ChatResponse = ApiError & {
-  choices?: { message?: { content?: string | null }; finish_reason?: string }[];
+  choices?: {
+    message?: { content?: string | null };
+    delta?: { content?: string | null };
+    finish_reason?: string;
+  }[];
 };
 export type PixelHistoryMessage = { role: "user" | "pixel"; content: string };
 export type PixelAIReply = { answer: string; memorySuggestion?: string };
@@ -31,6 +37,21 @@ export type PlainAIKey = {
 
 function configFor(provider: AIKeyProvider) {
   return provider === "gemini" ? null : OPENAI_COMPATIBLE[provider];
+}
+
+function maxOutputTokensForPrompt(
+  prompt: string,
+  portfolioContext: string,
+  webSources: PixelWebSource[],
+): number {
+  const normalized = prompt.trim();
+  const isSimple =
+    normalized.length <= 120
+    && !portfolioContext
+    && webSources.length === 0
+    && !asksAboutPortfolio(normalized)
+    && !/\b(hôm nay|hiện nay|tin tức|cập nhật|giá|cổ tức|lịch|tìm kiếm)\b/i.test(normalized);
+  return isSimple ? SIMPLE_MAX_OUTPUT_TOKENS : DEFAULT_MAX_OUTPUT_TOKENS;
 }
 
 export async function checkAIKey(provider: AIKeyProvider, value: string): Promise<boolean> {
@@ -151,6 +172,86 @@ async function parseJson<T>(response: Response): Promise<T> {
   return (await response.json()) as T;
 }
 
+async function forEachSseJson(
+  response: Response,
+  onJson: (data: unknown) => void,
+): Promise<void> {
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error("Provider không trả về stream.");
+  const decoder = new TextDecoder();
+  let buffer = "";
+  const processBlock = (block: string) => {
+    const data = block
+      .split("\n")
+      .filter((line) => line.startsWith("data:"))
+      .map((line) => line.slice(5).trimStart())
+      .join("\n");
+    if (!data || data === "[DONE]") return;
+    onJson(JSON.parse(data) as unknown);
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    buffer += decoder.decode(value, { stream: !done });
+    buffer = buffer.replace(/\r\n/g, "\n");
+    let boundary = buffer.indexOf("\n\n");
+    while (boundary >= 0) {
+      processBlock(buffer.slice(0, boundary));
+      buffer = buffer.slice(boundary + 2);
+      boundary = buffer.indexOf("\n\n");
+    }
+    if (done) {
+      if (buffer.trim()) processBlock(buffer);
+      break;
+    }
+  }
+}
+
+function createAnswerChunkFilter(
+  onChunk: (text: string) => void,
+  filterMemorySuggestion: boolean,
+) {
+  let pending = "";
+  let markerFound = false;
+  let memory = "";
+  const emit = (chunk: string) => {
+    if (!chunk) return;
+    if (!filterMemorySuggestion) {
+      onChunk(chunk);
+      return;
+    }
+    if (markerFound) {
+      memory += chunk;
+      return;
+    }
+    pending += chunk;
+    const markerIndex = pending.indexOf(MEMORY_SUGGESTION_MARKER);
+    if (markerIndex >= 0) {
+      const visible = pending.slice(0, markerIndex);
+      memory = pending.slice(markerIndex + MEMORY_SUGGESTION_MARKER.length);
+      pending = "";
+      markerFound = true;
+      if (visible) onChunk(visible);
+      return;
+    }
+    const safeLength = Math.max(0, pending.length - MEMORY_SUGGESTION_MARKER.length + 1);
+    if (safeLength > 0) {
+      onChunk(pending.slice(0, safeLength));
+      pending = pending.slice(safeLength);
+    }
+  };
+  const flush = () => {
+    if (markerFound) return;
+    if (pending) onChunk(pending);
+    pending = "";
+  };
+  return {
+    emit,
+    flush,
+    memorySuggestion: () => memory.replace(/\s+/g, " ").trim().slice(0, 500),
+  };
+}
+
 export async function askWithKeys({
   keys,
   prompt,
@@ -184,6 +285,7 @@ export async function askWithKeys({
   const failures: string[] = [];
   const requestMemorySuggestion = explicitlyRequestsMemory(prompt);
   const portfolioContextForPrompt = asksAboutPortfolio(prompt) || portfolioContext ? portfolioContext : "";
+  const maxTokens = maxOutputTokensForPrompt(prompt, portfolioContextForPrompt, webSources);
   for (const key of keys) {
     signal?.throwIfAborted();
     try {
@@ -206,17 +308,17 @@ export async function askWithKeys({
           signal: requestSignal(),
           body: JSON.stringify({
             systemInstruction: { parts: [{ text: instruction }] },
-            contents: history.slice(-12).map((item) => ({
+            contents: history.slice(-CHAT_HISTORY_MESSAGES).map((item) => ({
               role: item.role === "pixel" ? "model" : "user",
               parts: [{ text: item.content }],
             })),
             generationConfig: { temperature: 0.7, maxOutputTokens },
           }),
         });
-        response = await request(4096);
+        response = await request(maxTokens);
         let result = await parseJson<GeminiResponse>(response);
         if (response.ok && result.candidates?.[0]?.finishReason === "MAX_TOKENS") {
-          response = await request(8192);
+          response = await request(DEFAULT_MAX_OUTPUT_TOKENS);
           result = await parseJson<GeminiResponse>(response);
         }
         answer = result.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("").trim();
@@ -252,10 +354,8 @@ export async function askWithKeys({
           }),
         });
         let requestInstruction = instruction;
-        let requestHistory = history.slice(-12);
-        const initialMaxTokens = key.provider === "openrouter"
-          ? OPENROUTER_INITIAL_MAX_TOKENS
-          : 4096;
+        let requestHistory = history.slice(-CHAT_HISTORY_MESSAGES);
+        const initialMaxTokens = maxTokens;
         response = await request(requestInstruction, requestHistory, initialMaxTokens);
         let result = await parseJson<ChatResponse>(response);
         if (
@@ -293,9 +393,7 @@ export async function askWithKeys({
           result = await parseJson<ChatResponse>(response);
         }
         if (response.ok && result.choices?.[0]?.finish_reason === "length") {
-          const retryMaxTokens = key.provider === "openrouter"
-            ? OPENROUTER_RETRY_MAX_TOKENS
-            : 8192;
+          const retryMaxTokens = DEFAULT_MAX_OUTPUT_TOKENS;
           response = await request(requestInstruction, requestHistory, retryMaxTokens);
           result = await parseJson<ChatResponse>(response);
         }
@@ -326,6 +424,171 @@ export async function askWithKeys({
       failures.push(`${key.name} (${key.provider}): ${message || `lỗi ${response.status}`}`);
     } catch (error) {
       signal?.throwIfAborted();
+      const timedOut = error instanceof Error && error.name === "TimeoutError";
+      failures.push(
+        `${key.name} (${key.provider}): ${
+          timedOut
+            ? `quá ${Math.round(requestTimeoutMs / 1000)} giây không phản hồi`
+            : error instanceof Error ? error.message : "Không thể kết nối"
+        }`,
+      );
+    }
+  }
+  throw new Error(failures.join(" · ") || "Chưa có API key AI đang hoạt động.");
+}
+
+export async function streamWithKeys({
+  keys,
+  prompt,
+  portfolioContext,
+  mandatoryRules,
+  memories,
+  history,
+  webSources,
+  webSearchPerformed,
+  webSearchTimedOut = false,
+  onChunk,
+  onKeyStatus,
+  signal,
+  requestTimeoutMs = AI_REQUEST_TIMEOUT_MS,
+}: {
+  keys: PlainAIKey[];
+  prompt: string;
+  portfolioContext: string;
+  mandatoryRules: string;
+  memories: string;
+  history: PixelHistoryMessage[];
+  webSources: PixelWebSource[];
+  webSearchPerformed: boolean;
+  webSearchTimedOut?: boolean;
+  onChunk: (text: string) => void;
+  onKeyStatus: (keyId: string, active: boolean) => Promise<void>;
+  signal?: AbortSignal;
+  requestTimeoutMs?: number;
+}): Promise<PixelAIReply> {
+  const requestSignal = () =>
+    signal ? AbortSignal.any([signal, AbortSignal.timeout(requestTimeoutMs)]) : AbortSignal.timeout(requestTimeoutMs);
+  const failures: string[] = [];
+  const requestMemorySuggestion = explicitlyRequestsMemory(prompt);
+  const portfolioContextForPrompt = asksAboutPortfolio(prompt) || portfolioContext ? portfolioContext : "";
+  const maxTokens = maxOutputTokensForPrompt(prompt, portfolioContextForPrompt, webSources);
+
+  for (const key of keys) {
+    signal?.throwIfAborted();
+    let emittedChunk = false;
+    let fullAnswer = "";
+    const filter = createAnswerChunkFilter(
+      (text) => {
+        emittedChunk = true;
+        fullAnswer += text;
+        onChunk(text);
+      },
+      requestMemorySuggestion,
+    );
+    try {
+      const instruction = systemInstruction({
+        portfolioContext: portfolioContextForPrompt,
+        mandatoryRules,
+        memories,
+        requestMemorySuggestion,
+        webSources,
+        webSearchPerformed,
+        webSearchTimedOut,
+      });
+      const requestHistory = history.slice(-CHAT_HISTORY_MESSAGES);
+      let response: Response;
+      let answer = "";
+      if (key.provider === "gemini") {
+        response = await fetch(
+          `${GEMINI_API}/models/${GEMINI_MODEL}:streamGenerateContent?alt=sse`,
+          {
+            method: "POST",
+            headers: { "x-goog-api-key": key.value, "Content-Type": "application/json" },
+            signal: requestSignal(),
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: instruction }] },
+              contents: requestHistory.map((item) => ({
+                role: item.role === "pixel" ? "model" : "user",
+                parts: [{ text: item.content }],
+              })),
+              generationConfig: { temperature: 0.7, maxOutputTokens: maxTokens },
+            }),
+          },
+        );
+        if (!response.ok) {
+          const result = await parseJson<ApiError>(response);
+          if ([401, 403].includes(response.status)) {
+            await onKeyStatus(key.id, false);
+          }
+          failures.push(`${key.name} (${key.provider}): ${result.error?.message || `lỗi ${response.status}`}`);
+          continue;
+        }
+        await forEachSseJson(response, (data) => {
+          const result = data as GeminiResponse;
+          const text = result.candidates?.[0]?.content?.parts
+            ?.map((part) => part.text ?? "")
+            .join("");
+          if (text) filter.emit(text);
+        });
+        filter.flush();
+        answer = fullAnswer;
+      } else {
+        const config = OPENAI_COMPATIBLE[key.provider];
+        response = await fetch(`${config.endpoint}/chat/completions`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${key.value}`,
+            "Content-Type": "application/json",
+            ...(key.provider === "openrouter"
+              ? { "HTTP-Referer": process.env.APP_URL ?? "https://localhost", "X-Title": "Portfolio Manager Pixel" }
+              : {}),
+          },
+          signal: requestSignal(),
+          body: JSON.stringify({
+            model: config.model,
+            messages: [
+              { role: "system", content: instruction },
+              ...requestHistory.map((item) => ({
+                role: item.role === "pixel" ? "assistant" : "user",
+                content: item.content,
+              })),
+            ],
+            temperature: 0.7,
+            max_tokens: maxTokens,
+            stream: true,
+          }),
+        });
+        if (!response.ok) {
+          const result = await parseJson<ApiError>(response);
+          if ([401, 403].includes(response.status)) {
+            await onKeyStatus(key.id, false);
+          }
+          failures.push(`${key.name} (${key.provider}): ${result.error?.message || `lỗi ${response.status}`}`);
+          continue;
+        }
+        await forEachSseJson(response, (data) => {
+          const result = data as ChatResponse;
+          const text = result.choices?.[0]?.delta?.content;
+          if (text) filter.emit(text);
+        });
+        filter.flush();
+        answer = fullAnswer;
+      }
+
+      if (answer.trim()) {
+        await onKeyStatus(key.id, true);
+        const memorySuggestion = requestMemorySuggestion
+          ? filter.memorySuggestion()
+          : undefined;
+        return {
+          answer: answer.trim(),
+          ...(memorySuggestion ? { memorySuggestion } : {}),
+        };
+      }
+      failures.push(`${key.name} (${key.provider}): provider không trả về câu trả lời`);
+    } catch (error) {
+      signal?.throwIfAborted();
+      if (emittedChunk) throw error;
       const timedOut = error instanceof Error && error.name === "TimeoutError";
       failures.push(
         `${key.name} (${key.provider}): ${

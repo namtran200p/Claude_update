@@ -20,7 +20,7 @@ import {
   PIXEL_SETTINGS_QUERY_KEY,
   savePixelExchange,
   savePixelMemorySuggestion,
-  sendPixelMessage,
+  streamPixelMessage,
   type PixelConversationMessage,
 } from "@/lib/api/pixel";
 import type { PortfolioPayload } from "@/lib/api/portfolio";
@@ -492,6 +492,17 @@ export function PixelAssistant({
     }
   }, []);
 
+  const updatePixelMessage = useCallback(
+    (id: string, patch: Partial<PixelMessage>) => {
+      setMessages((current) =>
+        current.map((item) =>
+          item.id === id ? { ...item, ...patch } : item,
+        ),
+      );
+    },
+    [],
+  );
+
   useEffect(() => {
     openRef.current = open;
     onOpenChange?.(open);
@@ -793,8 +804,14 @@ export function PixelAssistant({
     setSending(true);
     const controller = new AbortController();
     requestController.current = controller;
+    const streamMessageId = crypto.randomUUID();
+    setMessages((current) => [
+      ...current,
+      { id: streamMessageId, role: "pixel", text: "" },
+    ]);
+    let streamedAnswer = "";
     try {
-      const result = await sendPixelMessage({
+      const result = await streamPixelMessage({
         data: {
           conversationId: conversationId ?? undefined,
           prompt,
@@ -808,9 +825,14 @@ export function PixelAssistant({
             .map((holding) => holding.symbol),
         },
         signal: controller.signal,
+        onChunk: (text) => {
+          streamedAnswer += text;
+          updatePixelMessage(streamMessageId, { text: streamedAnswer });
+        },
       });
       setConversationId(result.conversationId);
-      addPixelMessage(result.answer, {
+      updatePixelMessage(streamMessageId, {
+        text: result.answer,
         choices: ["Hỏi thêm", "Đố vui tài chính"],
         ...(result.memorySuggestion ? { memorySuggestion: result.memorySuggestion } : {}),
         ...(result.sources ? { sources: result.sources } : {}),
@@ -820,7 +842,10 @@ export function PixelAssistant({
     } catch (error) {
       if (controller.signal.aborted) return;
       const text = error instanceof Error ? error.message : "Không gửi được yêu cầu tới AI.";
-      addPixelMessage(`Mình chưa kết nối được AI: ${text}`, { choices: ["Thử lại", "Đố vui tài chính"] });
+      updatePixelMessage(streamMessageId, {
+        text: `Mình chưa kết nối được AI: ${text}`,
+        choices: ["Thử lại", "Đố vui tài chính"],
+      });
     } finally {
       if (requestController.current === controller) {
         requestController.current = null;

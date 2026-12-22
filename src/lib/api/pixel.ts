@@ -7,8 +7,6 @@ import type { AIKeyProvider, GeminiKeyStatus, PixelKeyProvider, SearchKeyProvide
 
 const providerSchema = z.enum(["gemini", "groq", "openrouter", "tavily", "jina"]);
 const keyIdSchema = z.string().min(1).max(100);
-/** Tra cứu web (Tavily rồi đọc trang bằng Jina) chờ tối đa chừng này. */
-const WEB_SEARCH_TIMEOUT_MS = 10_000;
 const SHARED_OWNER = "shared";
 const MAX_CONCURRENT_KEY_CHECKS = 5;
 const isAIProvider = (provider: PixelKeyProvider): provider is AIKeyProvider =>
@@ -32,6 +30,104 @@ export type PixelSettingsPayload = {
   mandatoryRules: string;
   memories: string;
 };
+
+export type PixelStreamDone = {
+  conversationId: string;
+  answer: string;
+  memorySuggestion?: string;
+  sources?: { title: string; url: string; publishedDate?: string }[];
+};
+
+export async function streamPixelMessage({
+  data,
+  signal,
+  onChunk,
+}: {
+  data: {
+    conversationId?: string;
+    prompt: string;
+    portfolioContext: string;
+    portfolioSymbols: string[];
+    forceWebSearch?: boolean;
+  };
+  signal?: AbortSignal;
+  onChunk: (text: string) => void;
+}): Promise<PixelStreamDone> {
+  const { getBearerToken } = await import("@/lib/auth/client");
+  const bearerToken = getBearerToken();
+  const response = await fetch("/api/pixel-stream", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(bearerToken ? { Authorization: `Bearer ${bearerToken}` } : {}),
+    },
+    body: JSON.stringify(data),
+    signal,
+  });
+  if (!response.ok) {
+    const result = await response.json().catch(() => null) as { message?: string } | null;
+    throw new Error(result?.message || `Không gửi được yêu cầu tới AI (${response.status}).`);
+  }
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error("Không nhận được stream phản hồi.");
+
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let done: PixelStreamDone | undefined;
+  const processBlock = (block: string) => {
+    const lines = block.split("\n");
+    const event = lines.find((line) => line.startsWith("event:"))?.slice(6).trim();
+    const payload = lines
+      .filter((line) => line.startsWith("data:"))
+      .map((line) => line.slice(5).trimStart())
+      .join("\n");
+    if (!event || !payload) return;
+    const parsed = JSON.parse(payload) as {
+      text?: string;
+      message?: string;
+      conversationId?: string;
+      answer?: string;
+      memorySuggestion?: string;
+      sources?: PixelStreamDone["sources"];
+    };
+    if (event === "chunk" && parsed.text) {
+      onChunk(parsed.text);
+    } else if (event === "error") {
+      throw new Error(parsed.message || "Không thể kết nối tới AI.");
+    } else if (
+      event === "done"
+      && typeof parsed.conversationId === "string"
+      && typeof parsed.answer === "string"
+    ) {
+      done = {
+        conversationId: parsed.conversationId,
+        answer: parsed.answer,
+        ...(parsed.memorySuggestion
+          ? { memorySuggestion: parsed.memorySuggestion }
+          : {}),
+        ...(parsed.sources ? { sources: parsed.sources } : {}),
+      };
+    }
+  };
+
+  while (true) {
+    const { done: readerDone, value } = await reader.read();
+    buffer += decoder.decode(value, { stream: !readerDone });
+    buffer = buffer.replace(/\r\n/g, "\n");
+    let boundary = buffer.indexOf("\n\n");
+    while (boundary >= 0) {
+      processBlock(buffer.slice(0, boundary));
+      buffer = buffer.slice(boundary + 2);
+      boundary = buffer.indexOf("\n\n");
+    }
+    if (readerDone) {
+      if (buffer.trim()) processBlock(buffer);
+      break;
+    }
+  }
+  if (!done) throw new Error("AI kết thúc stream nhưng không trả dữ liệu hoàn tất.");
+  return done;
+}
 
 export type PixelConversationSummary = {
   id: string;
@@ -393,22 +489,24 @@ export const savePixelExchange = createServerFn({ method: "POST" })
         select id from pixel_conversations where id = ${conversationId} and user_id = ${SHARED_OWNER}
       `;
       if (existing.length === 0) throw new Error("Không tìm thấy hội thoại.");
-    } else {
-      await sql`
+    }
+    await sql.transaction(async (tx) => {
+      await tx`
         insert into pixel_conversations (id, user_id, title)
         values (${conversationId}, ${SHARED_OWNER}, ${data.prompt.slice(0, 80)})
+        on conflict (id) do nothing
       `;
-    }
-    await sql`
-      insert into pixel_messages (id, conversation_id, user_id, role, content)
-      values
-        (${randomUUID()}, ${conversationId}, ${SHARED_OWNER}, 'user', ${data.prompt}),
-        (${randomUUID()}, ${conversationId}, ${SHARED_OWNER}, 'pixel', ${data.answer})
-    `;
-    await sql`
-      update pixel_conversations set updated_at = now()
-      where id = ${conversationId} and user_id = ${SHARED_OWNER}
-    `;
+      await tx`
+        insert into pixel_messages (id, conversation_id, user_id, role, content)
+        values
+          (${randomUUID()}, ${conversationId}, ${SHARED_OWNER}, 'user', ${data.prompt}),
+          (${randomUUID()}, ${conversationId}, ${SHARED_OWNER}, 'pixel', ${data.answer})
+      `;
+      await tx`
+        update pixel_conversations set updated_at = now()
+        where id = ${conversationId} and user_id = ${SHARED_OWNER}
+      `;
+    });
     return { conversationId };
   });
 
@@ -428,134 +526,37 @@ export const sendPixelMessage = createServerFn({ method: "POST" })
     sources?: { title: string; url: string; publishedDate?: string }[];
   }> => {
     const signal = getRequest().signal;
-    signal.throwIfAborted();
-    const sql = await getSql();
-    const { randomUUID } = await import("node:crypto");
-    const keyRows = await sql`
-      select id, provider, name, key_ciphertext, key_nonce, key_auth_tag
-      from pixel_ai_keys where user_id = ${SHARED_OWNER} and status != 'inactive'
-      order by sort_order, created_at
-    `;
-    const aiRows = keyRows.filter((row) => isAIProvider(String((row as Record<string, unknown>).provider) as PixelKeyProvider));
-    if (aiRows.length === 0) {
-      throw new Error("Chưa có API key AI đang hoạt động. Hãy thêm key trong Cài đặt.");
-    }
-    const conversationId = data.conversationId ?? randomUUID();
-    if (data.conversationId) {
-      const existing = await sql`
-        select id from pixel_conversations where id = ${conversationId} and user_id = ${SHARED_OWNER}
-      `;
-      if (existing.length === 0) throw new Error("Không tìm thấy hội thoại.");
-    }
-
-    const [preferences, historyRows] = await Promise.all([
-      sql`select mandatory_rules, memories from pixel_preferences where user_id = ${SHARED_OWNER}`,
-      sql`
-        select role, content from pixel_messages
-        where conversation_id = ${conversationId} and user_id = ${SHARED_OWNER}
-        order by created_at desc, id desc limit 11
-      `,
-    ]);
-    const { decryptSecret } = await import("@/lib/pixel-encryption.server");
-    const decryptedKeys = aiRows.map((row) => {
-      const value = row as Record<string, unknown>;
-      return {
-        id: String(value.id),
-        provider: String(value.provider) as PixelKeyProvider,
-        name: String(value.name),
-        value: decryptSecret({
-          ciphertext: String(value.key_ciphertext),
-          nonce: String(value.key_nonce),
-          authTag: String(value.key_auth_tag),
-        }),
-      };
-    });
-    const aiKeys = decryptedKeys.filter((key): key is typeof key & { provider: AIKeyProvider } => isAIProvider(key.provider));
-    const searchRows = keyRows.filter((row) => isSearchProvider(String((row as Record<string, unknown>).provider) as PixelKeyProvider));
-    const searchKeys = searchRows.map((row) => {
-      const value = row as Record<string, unknown>;
-      return {
-        provider: String(value.provider) as SearchKeyProvider,
-        name: String(value.name),
-        value: decryptSecret({
-          ciphertext: String(value.key_ciphertext),
-          nonce: String(value.key_nonce),
-          authTag: String(value.key_auth_tag),
-        }),
-      };
-    });
-    const searchResults = (await import("@/lib/pixel-search.server"));
-    // Nút "Web search" bật thì luôn tra web; không bật thì vẫn tự tra khi câu hỏi có dấu hiệu cần tin mới.
-    const needsWebSearch = data.forceWebSearch === true || searchResults.isWebSearchNeeded(data.prompt);
-    let webSearchTimedOut = false;
-    let webSources: Awaited<ReturnType<typeof searchResults.searchPixelWeb>> = [];
-    if (needsWebSearch) {
-      try {
-        webSources = await searchResults.searchPixelWeb(
-          searchKeys,
-          searchResults.buildPixelSearchQuery(data.prompt, data.portfolioSymbols),
-          signal,
-          WEB_SEARCH_TIMEOUT_MS,
-        );
-      } catch (error) {
-        // Chỉ riêng việc quá giờ thì trả lời tiếp không kèm nguồn; các lỗi khác giữ nguyên như cũ.
-        if (!(error instanceof searchResults.PixelSearchTimeoutError)) throw error;
-        webSearchTimedOut = true;
-      }
-    }
-    const prefs = preferences[0];
+    const {
+      preparePixelChat,
+      persistPixelExchange,
+      updatePixelKeyStatus,
+    } = await import("@/lib/pixel-chat.server");
+    const prepared = await preparePixelChat(data, signal);
     const { askWithKeys } = await import("@/lib/pixel-ai.server");
     const reply = await askWithKeys({
-      keys: aiKeys,
+      keys: prepared.aiKeys,
       prompt: data.prompt,
       portfolioContext: data.portfolioContext,
-      mandatoryRules: String(prefs?.mandatory_rules ?? ""),
-      memories: String(prefs?.memories ?? ""),
-      history: [
-        ...historyRows.reverse().map((row) => ({
-          role: String(row.role) as "user" | "pixel",
-          content: String(row.content),
-        })),
-        { role: "user", content: data.prompt },
-      ],
-      webSources,
-      webSearchPerformed: needsWebSearch && !webSearchTimedOut,
-      webSearchTimedOut,
+      mandatoryRules: prepared.mandatoryRules,
+      memories: prepared.memories,
+      history: prepared.history,
+      webSources: prepared.webSources,
+      webSearchPerformed: prepared.webSearchPerformed,
+      webSearchTimedOut: prepared.webSearchTimedOut,
       signal,
-      onKeyStatus: async (keyId, active) => {
-        const status = active ? "active" : "inactive";
-        await sql`
-          update pixel_ai_keys set status = ${status}, checked_at = now(), updated_at = now()
-          where id = ${keyId} and user_id = ${SHARED_OWNER}
-        `;
-      },
+      onKeyStatus: updatePixelKeyStatus,
     });
     signal.throwIfAborted();
-    const storedAnswer = webSources.length
-      ? `${reply.answer}\n\nNguồn tham khảo:\n${webSources.map((source, index) => `[${index + 1}] ${source.title} — ${source.url}`).join("\n")}`
-      : reply.answer;
-    if (!data.conversationId) {
-      await sql`
-        insert into pixel_conversations (id, user_id, title)
-        values (${conversationId}, ${SHARED_OWNER}, ${data.prompt.slice(0, 80)})
-      `;
-    }
-    await sql`
-      insert into pixel_messages (id, conversation_id, user_id, role, content)
-      values (${randomUUID()}, ${conversationId}, ${SHARED_OWNER}, 'user', ${data.prompt})
-    `;
-    await sql`
-      insert into pixel_messages (id, conversation_id, user_id, role, content)
-      values (${randomUUID()}, ${conversationId}, ${SHARED_OWNER}, 'pixel', ${storedAnswer})
-    `;
-    await sql`
-      update pixel_conversations set updated_at = now()
-      where id = ${conversationId} and user_id = ${SHARED_OWNER}
-    `;
+    await persistPixelExchange({
+      conversationId: prepared.conversationId,
+      prompt: data.prompt,
+      answer: reply.answer,
+      webSources: prepared.webSources,
+    });
     return {
-      conversationId,
+      conversationId: prepared.conversationId,
       answer: reply.answer,
       ...(reply.memorySuggestion ? { memorySuggestion: reply.memorySuggestion } : {}),
-      ...(webSources.length ? { sources: webSources.map(({ title, url, publishedDate }) => ({ title, url, ...(publishedDate ? { publishedDate } : {}) })) } : {}),
+      ...(prepared.webSources.length ? { sources: prepared.webSources.map(({ title, url, publishedDate }) => ({ title, url, ...(publishedDate ? { publishedDate } : {}) })) } : {}),
     };
   });
