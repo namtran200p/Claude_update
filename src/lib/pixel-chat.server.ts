@@ -174,7 +174,7 @@ export async function persistPixelExchange({
     await tx`
       insert into pixel_conversations (id, user_id, title)
       values (${conversationId}, ${SHARED_OWNER}, ${prompt.slice(0, 80)})
-      on conflict (id) do nothing
+      on conflict (id, user_id) do nothing
     `;
     await tx`
       insert into pixel_messages (id, conversation_id, user_id, role, content)
