@@ -40,6 +40,28 @@ type KeyEditorProps = {
 
 type PixelKeyCheckResult = Awaited<ReturnType<typeof testAllPixelKeys>>["results"][number];
 
+const LATEST_CHECK_REPORT_KEY = "pixel-api-latest-check-report";
+const STATUS_MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000;
+
+type LatestCheckReport = {
+  checkedAt: string;
+  results: PixelKeyCheckResult[];
+};
+
+function isFreshTimestamp(value: string | null | undefined, now = Date.now()) {
+  if (!value) return false;
+  const timestamp = new Date(value).getTime();
+  return Number.isFinite(timestamp) && now - timestamp < STATUS_MAX_AGE_MS;
+}
+
+function persistLatestCheckReport(report: LatestCheckReport) {
+  window.localStorage.setItem(LATEST_CHECK_REPORT_KEY, JSON.stringify(report));
+}
+
+function clearLatestCheckReport() {
+  window.localStorage.removeItem(LATEST_CHECK_REPORT_KEY);
+}
+
 function suggestKeyName(provider: PixelKeyProvider, existingKeys: PixelKeyMetadata[]): string {
   const providerLabel = PIXEL_KEY_PROVIDERS.find((item) => item.value === provider)?.label ?? provider;
   const count = existingKeys.filter((k) => k.provider === provider).length;
@@ -186,6 +208,8 @@ function KeyRow({
   item,
   allKeys,
   checkStatus,
+  checkTimestamp,
+  statusNow,
   canMoveUp,
   canMoveDown,
   onMove,
@@ -195,6 +219,8 @@ function KeyRow({
   item: PixelKeyMetadata;
   allKeys: PixelKeyMetadata[];
   checkStatus?: PixelKeyMetadata["status"] | null;
+  checkTimestamp: string | null;
+  statusNow: number;
   canMoveUp: boolean;
   canMoveDown: boolean;
   onMove: (direction: "up" | "down") => void;
@@ -202,12 +228,27 @@ function KeyRow({
   onDelete: (id: string) => void;
 }) {
   const [editing, setEditing] = useState(false);
-  const statusValue = checkStatus === null ? "untested" : checkStatus ?? item.status;
+  const hasFreshReport = isFreshTimestamp(checkTimestamp, statusNow);
+  const statusValue = checkStatus !== undefined
+    ? hasFreshReport
+      ? checkStatus === null ? "untested" : checkStatus
+      : undefined
+    : item.status === "untested"
+      ? item.checkedAt === null
+        ? "untested"
+        : isFreshTimestamp(item.checkedAt, statusNow)
+          ? "untested"
+          : undefined
+      : isFreshTimestamp(item.checkedAt, statusNow)
+        ? item.status
+        : undefined;
   const status = statusValue === "active"
     ? { label: "Đang hoạt động", className: "text-profit", icon: <CircleCheck className="h-4 w-4" /> }
     : statusValue === "inactive"
       ? { label: "Không hoạt động", className: "text-loss", icon: <CircleX className="h-4 w-4" /> }
-      : { label: "Chưa kiểm tra", className: "text-muted-foreground", icon: <CircleHelp className="h-4 w-4" /> };
+      : statusValue === "untested"
+        ? { label: "Chưa kiểm tra", className: "text-muted-foreground", icon: <CircleHelp className="h-4 w-4" /> }
+        : null;
 
   if (editing) {
     return (
@@ -232,14 +273,16 @@ function KeyRow({
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="truncate text-sm font-medium">{item.name}</span>
-          <span
-            className={`inline-flex items-center ${status.className}`}
-            role="img"
-            aria-label={status.label}
-            title={status.label}
-          >
-            {status.icon}
-          </span>
+          {status && (
+            <span
+              className={`inline-flex items-center ${status.className}`}
+              role="img"
+              aria-label={status.label}
+              title={status.label}
+            >
+              {status.icon}
+            </span>
+          )}
         </div>
         <p className="mt-0.5 font-mono text-xs text-muted-foreground">{item.hint}</p>
       </div>
@@ -290,14 +333,14 @@ export function PixelSettings() {
   const [adding, setAdding] = useState(false);
   const [testingAll, setTestingAll] = useState(false);
   const [lastCheckResults, setLastCheckResults] = useState<PixelKeyCheckResult[]>([]);
+  const [reportCheckedAt, setReportCheckedAt] = useState<string | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
+  const [statusNow, setStatusNow] = useState(() => Date.now());
   const [unlocked, setUnlocked] = useState(false);
   const [editingSection, setEditingSection] = useState<"api" | "rules" | null>(null);
   const saveKeyMut = useMutation({
     mutationFn: (input: Parameters<typeof savePixelKey>[0]) => savePixelKey(input),
     onSuccess: (key) => {
-      setLastCheckResults([]);
-      setReportOpen(false);
       qc.setQueryData<PixelSettingsPayload>(PIXEL_SETTINGS_QUERY_KEY, (current) => current
         ? {
             ...current,
@@ -313,8 +356,6 @@ export function PixelSettings() {
   const deleteKeyMut = useMutation({
     mutationFn: (input: Parameters<typeof deletePixelKey>[0]) => deletePixelKey(input),
     onSuccess: (_result, input) => {
-      setLastCheckResults([]);
-      setReportOpen(false);
       qc.setQueryData<PixelSettingsPayload>(PIXEL_SETTINGS_QUERY_KEY, (current) => current
         ? { ...current, keys: current.keys.filter((item) => item.id !== input.data.id) }
         : current);
@@ -349,6 +390,32 @@ export function PixelSettings() {
       toast.error(error.message || "Không lưu được quy tắc Pixel");
     },
   });
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(LATEST_CHECK_REPORT_KEY);
+      if (!raw) return;
+      const report = JSON.parse(raw) as LatestCheckReport;
+      if (
+        typeof report.checkedAt !== "string"
+        || !Array.isArray(report.results)
+        || !Number.isFinite(new Date(report.checkedAt).getTime())
+      ) {
+        clearLatestCheckReport();
+        return;
+      }
+      setReportCheckedAt(report.checkedAt);
+      setLastCheckResults(report.results);
+    } catch (error) {
+      clearLatestCheckReport();
+      toast.error(error instanceof Error ? error.message : "Không đọc được báo cáo kiểm tra API");
+    }
+  }, []);
+
+  useEffect(() => {
+    const interval = window.setInterval(() => setStatusNow(Date.now()), 60_000);
+    return () => window.clearInterval(interval);
+  }, []);
 
   useEffect(() => {
     if (!data) return;
@@ -494,8 +561,8 @@ export function PixelSettings() {
                 <Button type="button" size="sm" variant="outline" onClick={() => setAdding((current) => !current)}>
                   {adding ? <X /> : <Plus />}{adding ? "Đóng" : "Thêm key"}
                 </Button>
-                {keys.length > 0 && (
-                  <div className="flex items-center gap-1">
+                <div className="flex items-center gap-1">
+                  {keys.length > 0 && (
                     <Button
                       type="button"
                       size="sm"
@@ -505,7 +572,10 @@ export function PixelSettings() {
                         setTestingAll(true);
                         try {
                           const { results } = await testAllPixelKeys();
+                          const checkedAt = new Date().toISOString();
                           setLastCheckResults(results);
+                          setReportCheckedAt(checkedAt);
+                          persistLatestCheckReport({ checkedAt, results });
                           await qc.invalidateQueries({ queryKey: PIXEL_SETTINGS_QUERY_KEY });
                           const active = results.filter((r) => r.status === "active").length;
                           const inactive = results.filter((r) => r.status === "inactive").length;
@@ -530,18 +600,18 @@ export function PixelSettings() {
                     >
                       {testingAll ? <LoaderCircle className="animate-spin" /> : <CircleCheck />} Kiểm tra
                     </Button>
-                    <Button
-                      type="button"
-                      size="icon"
-                      variant="outline"
-                      aria-label="Xem báo cáo kiểm tra API"
-                      disabled={lastCheckResults.length === 0}
-                      onClick={() => setReportOpen(true)}
-                    >
-                      <ChevronRight />
-                    </Button>
-                  </div>
-                )}
+                  )}
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="outline"
+                    aria-label="Xem báo cáo kiểm tra API"
+                    disabled={lastCheckResults.length === 0}
+                    onClick={() => setReportOpen(true)}
+                  >
+                    <ChevronRight />
+                  </Button>
+                </div>
               </div>
               {adding && (
                 <KeyEditor
@@ -580,6 +650,8 @@ export function PixelSettings() {
                         item={item}
                         allKeys={keys}
                         checkStatus={lastCheckResults.find((result) => result.id === item.id)?.status}
+                        checkTimestamp={reportCheckedAt}
+                        statusNow={statusNow}
                         canMoveUp={keyIndex > 0}
                         canMoveDown={keyIndex < providerKeys.length - 1}
                         onMove={(direction) => moveKey(providerValue, item.id, direction)}
@@ -655,6 +727,9 @@ export function PixelSettings() {
             <p className="text-sm text-muted-foreground">Chưa có kết quả kiểm tra.</p>
           ) : (
             <div className="space-y-3">
+              <p className="text-xs text-muted-foreground">
+                Kiểm tra lúc: {reportCheckedAt ? new Date(reportCheckedAt).toLocaleString("vi-VN") : "Không rõ"}
+              </p>
               <div className="flex flex-wrap gap-2 text-xs">
                 <span className="rounded-full bg-profit/10 px-2.5 py-1 text-profit">
                   {lastCheckResults.filter((result) => result.status === "active").length} hoạt động
@@ -684,11 +759,6 @@ export function PixelSettings() {
                       </div>
                       {key && <p className="mt-1 text-xs text-muted-foreground">{key.provider}</p>}
                       {result.error && <p className="mt-1 text-xs text-loss">{result.error}</p>}
-                      {result.checkedAt && (
-                        <p className="mt-1 text-[11px] text-muted-foreground">
-                          {new Date(result.checkedAt).toLocaleString("vi-VN")}
-                        </p>
-                      )}
                     </div>
                   );
                 })}

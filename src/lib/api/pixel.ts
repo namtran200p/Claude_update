@@ -230,11 +230,28 @@ export const testAllPixelKeys = createServerFn({ method: "POST" })
           `;
           results[index] = { id, status, checkedAt };
         } catch (error) {
+          const errorMessage = error instanceof Error ? error.message : "Không xác định được nguyên nhân";
+          try {
+            await sql`
+              update pixel_ai_keys set status = 'untested', checked_at = now(), updated_at = now()
+              where id = ${id} and user_id = ${SHARED_OWNER}
+            `;
+          } catch (updateError) {
+            results[index] = {
+              id,
+              status: null,
+              checkedAt: null,
+              error: `${errorMessage} · Không lưu được trạng thái kiểm tra: ${
+                updateError instanceof Error ? updateError.message : "Không xác định được nguyên nhân"
+              }`,
+            };
+            continue;
+          }
           results[index] = {
             id,
             status: null,
             checkedAt: null,
-            error: error instanceof Error ? error.message : "Không xác định được nguyên nhân",
+            error: errorMessage,
           };
         }
       }
