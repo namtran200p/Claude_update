@@ -7,6 +7,8 @@ const OPENAI_COMPATIBLE: Record<Exclude<AIKeyProvider, "gemini">, { endpoint: st
   groq: { endpoint: "https://api.groq.com/openai/v1", model: "openai/gpt-oss-120b" },
   openrouter: { endpoint: "https://openrouter.ai/api/v1", model: "openai/gpt-4o-mini" },
 };
+const OPENROUTER_INITIAL_MAX_TOKENS = 2_048;
+const OPENROUTER_RETRY_MAX_TOKENS = 2_442;
 
 /** Mỗi lượt gọi AI chờ tối đa chừng này; quá thì bỏ key đó và thử key kế tiếp. */
 export const AI_REQUEST_TIMEOUT_MS = 30_000;
@@ -84,6 +86,11 @@ function truncateText(value: string, maxLength: number): string {
 function isContextLimitError(status: number, message: string | undefined): boolean {
   return status === 413
     || /prompt tokens?.*(?:limit|exceed)|(?:context|token).*(?:limit|length|exceed)|(?:limit|exceed).*(?:context|token)/i.test(message ?? "");
+}
+
+function isInsufficientMaxTokensError(status: number, message: string | undefined): boolean {
+  return status === 400
+    && /(?:more credits|fewer max_tokens|can only afford)/i.test(message ?? "");
 }
 
 function explicitlyRequestsMemory(prompt: string): boolean {
@@ -246,8 +253,19 @@ export async function askWithKeys({
         });
         let requestInstruction = instruction;
         let requestHistory = history.slice(-12);
-        response = await request(requestInstruction, requestHistory, 4096);
+        const initialMaxTokens = key.provider === "openrouter"
+          ? OPENROUTER_INITIAL_MAX_TOKENS
+          : 4096;
+        response = await request(requestInstruction, requestHistory, initialMaxTokens);
         let result = await parseJson<ChatResponse>(response);
+        if (
+          key.provider === "openrouter"
+          && !response.ok
+          && isInsufficientMaxTokensError(response.status, result.error?.message)
+        ) {
+          response = await request(requestInstruction, requestHistory, 1_024);
+          result = await parseJson<ChatResponse>(response);
+        }
         if (
           key.provider === "openrouter"
           && !response.ok
@@ -271,11 +289,14 @@ export async function askWithKeys({
           ];
           requestInstruction = compactInstruction;
           requestHistory = compactHistory;
-          response = await request(requestInstruction, requestHistory, 4096);
+          response = await request(requestInstruction, requestHistory, initialMaxTokens);
           result = await parseJson<ChatResponse>(response);
         }
         if (response.ok && result.choices?.[0]?.finish_reason === "length") {
-          response = await request(requestInstruction, requestHistory, 8192);
+          const retryMaxTokens = key.provider === "openrouter"
+            ? OPENROUTER_RETRY_MAX_TOKENS
+            : 8192;
+          response = await request(requestInstruction, requestHistory, retryMaxTokens);
           result = await parseJson<ChatResponse>(response);
         }
         answer = result.choices?.[0]?.message?.content?.trim() ?? undefined;

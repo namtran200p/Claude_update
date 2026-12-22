@@ -91,6 +91,26 @@ test("mọi key đều treo thì báo lỗi nói rõ quá bao nhiêu giây", asy
   );
 });
 
+test("OpenRouter hạ max_tokens khi tài khoản không đủ credits", async () => {
+  const requestedTokens = [];
+  globalThis.fetch = /** @type {any} */ ((/** @type {string} */ _url, /** @type {RequestInit} */ init) => {
+    const body = JSON.parse(String(init.body));
+    requestedTokens.push(body.max_tokens);
+    if (requestedTokens.length === 1) {
+      return Promise.resolve(new Response(JSON.stringify({
+        error: { message: "This request requires more credits, or fewer max_tokens. You requested up to 4096 tokens, but can only afford 2442." },
+      }), { status: 400, headers: { "Content-Type": "application/json" } }));
+    }
+    return Promise.resolve(json({ choices: [{ message: { content: "Trả lời từ OpenRouter" }, finish_reason: "stop" }] }));
+  });
+  const reply = await ai.askWithKeys({
+    ...baseArgs,
+    keys: [{ id: "k1", name: "OpenRouter", provider: "openrouter", value: "x" }],
+  });
+  assert.equal(reply.answer, "Trả lời từ OpenRouter");
+  assert.deepEqual(requestedTokens, [2048, 1024]);
+});
+
 test("người dùng bấm huỷ thì dừng ngay, không chuyển sang key kế", async () => {
   let calls = 0;
   globalThis.fetch = /** @type {any} */ ((/** @type {string} */ _url, /** @type {RequestInit} */ init) => {
